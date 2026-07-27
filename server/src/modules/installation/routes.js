@@ -12,5 +12,6 @@ router.post('/',            validate(createInstallationSchema), controller.creat
 router.get('/:id',          branchScope, controller.getOne);
 router.put('/:id',          branchScope, validate(updateInstallationSchema), controller.update);
 router.patch('/:id/status', branchScope, validate(statusSchema), controller.patchStatus);
+router.delete('/:id',       branchScope, controller.remove);
 
 module.exports = router;

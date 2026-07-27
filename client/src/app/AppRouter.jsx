@@ -38,6 +38,7 @@ import QuotationsPage from '../pages/quotations/QuotationsPage';
 import QuotationDetailPage from '../pages/quotations/QuotationDetailPage';
 import PurchaseOrdersPage from '../pages/purchases/PurchaseOrdersPage';
 import SuppliersPage from '../pages/purchases/SuppliersPage';
+import SupplierDetailPage from '../pages/purchases/SupplierDetailPage';
 import DispatchesPage from '../pages/dispatch/DispatchesPage';
 import DispatchDetailPage from '../pages/dispatch/DispatchDetailPage';
 import InstallationsPage from '../pages/installation/InstallationsPage';
@@ -204,6 +205,9 @@ const AppRouter = () => (
     />
     <Route path="/purchases/suppliers"
       element={<ProtectedRoute excludeRole="super_admin"><SuppliersPage /></ProtectedRoute>}
+    />
+    <Route path="/purchases/suppliers/:id"
+      element={<ProtectedRoute excludeRole="super_admin"><SupplierDetailPage /></ProtectedRoute>}
     />
     <Route path="/purchases/orders/:id"
       element={<ProtectedRoute excludeRole="super_admin"><PurchaseOrderDetailPage /></ProtectedRoute>}

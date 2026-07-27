@@ -522,6 +522,58 @@ async function runTests() {
   assert(materialAfterPo.currentQuantity === 199, `Expected 199 bags of cement after PO receipt, got ${materialAfterPo.currentQuantity}`);
   logSuccess(`Verified PO Receipt auto-increment (Cement stock: ${materialAfterPo.currentQuantity} bags)`);
 
+  // Supplier Payments Integration Test
+  logHeader('Supplier Payment System');
+  
+  // 1. Verify outstanding calculation before payment
+  const outBeforeRes = await request(`/purchases/suppliers/${supplierId}/outstanding`, {
+    method: 'GET',
+    token: branchUserToken,
+  });
+  assert(outBeforeRes.success === true, 'Supplier outstanding fetch failed');
+  assert(outBeforeRes.data.totalPurchased === 50740, `Expected totalPurchased 50740, got ${outBeforeRes.data.totalPurchased}`);
+  assert(outBeforeRes.data.totalPaid === 0, `Expected totalPaid 0, got ${outBeforeRes.data.totalPaid}`);
+  assert(outBeforeRes.data.pendingPayment === 50740, `Expected pendingPayment 50740, got ${outBeforeRes.data.pendingPayment}`);
+  logSuccess('Verified supplier outstanding totals before payment');
+
+  // 2. Record a supplier payment
+  const payRes = await request('/purchases/payments', {
+    method: 'POST',
+    token: branchUserToken,
+    body: {
+      supplierId,
+      amount: 25000,
+      paymentMethod: 'bank_transfer',
+      referenceNumber: 'TXN12345',
+      remarks: 'Part payment to UltraTech',
+    },
+  });
+  assert(payRes.success === true, 'Supplier payment creation failed');
+  const paymentId = payRes.data.payment._id;
+  logSuccess(`Recorded supplier payment of ₹25,000. Voucher: ${payRes.data.payment.paymentNumber}`);
+
+  // 3. Verify outstanding calculation after payment
+  const outAfterRes = await request(`/purchases/suppliers/${supplierId}/outstanding`, {
+    method: 'GET',
+    token: branchUserToken,
+  });
+  assert(outAfterRes.success === true, 'Supplier outstanding fetch failed after payment');
+  assert(outAfterRes.data.totalPurchased === 50740, `Expected totalPurchased 50740, got ${outAfterRes.data.totalPurchased}`);
+  assert(outAfterRes.data.totalPaid === 25000, `Expected totalPaid 25000, got ${outAfterRes.data.totalPaid}`);
+  assert(outAfterRes.data.pendingPayment === 25740, `Expected pendingPayment 25740, got ${outAfterRes.data.pendingPayment}`);
+  logSuccess('Verified supplier outstanding totals after payment');
+
+  // 4. Verify ledger endpoint
+  const supplierLedgerRes = await request(`/purchases/suppliers/${supplierId}/ledger`, {
+    method: 'GET',
+    token: branchUserToken,
+  });
+  assert(supplierLedgerRes.success === true, 'Supplier ledger fetch failed');
+  assert(supplierLedgerRes.data.transactions.length === 1, `Expected 1 ledger transaction, got ${supplierLedgerRes.data.transactions.length}`);
+  assert(supplierLedgerRes.data.transactions[0]._id === paymentId, 'Ledger transaction ID mismatch');
+  assert(supplierLedgerRes.data.summary.pendingPayment === 25740, `Expected summary pendingPayment 25740, got ${supplierLedgerRes.data.summary.pendingPayment}`);
+  logSuccess('Verified supplier ledger transactions and summary details');
+
   // 10. DISPATCH
   logHeader('Test 10: Dispatch tracking');
 

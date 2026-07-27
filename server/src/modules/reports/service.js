@@ -5,7 +5,7 @@ const FinishedGoodsInventory = require('../inventory/model');
 const Customer = require('../customers/model');
 const Project = require('../projects/model');
 const Site = require('../sites/model');
-const Invoice = require('../invoices/model');
+
 const Payment = require('../payments/model');
 const PurchaseOrder = require('../purchases/model');
 const Expense = require('../expenses/model');
@@ -133,39 +133,35 @@ const getInventoryReport = async (branchFilter) => {
 // 3. Customer Reports
 const getCustomerReport = async (branchFilter, dateFilter, customStart, customEnd) => {
   const { startDate, endDate } = parseDateFilter(dateFilter, customStart, customEnd);
-  
+
   const customerQuery = {};
   if (startDate) {
     customerQuery.createdAt = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
   }
 
-  const customers = await Customer.find(customerQuery); // Customers are global, but we filter by creation date & aggregate branch invoices/payments
+  const customers = await Customer.find(customerQuery);
   const result = [];
 
   for (const c of customers) {
-    const invoiceQuery = { customerId: c._id, ...branchFilter, status: { $ne: 'cancelled' } };
+    // Contract value from accepted quotations; payments are actual received cash
     const paymentQuery = { customerId: c._id, ...branchFilter };
-
     if (startDate) {
-      invoiceQuery.invoiceDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
       paymentQuery.paymentDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
     }
 
-    const [invoices, payments] = await Promise.all([
-      Invoice.find(invoiceQuery),
-      Payment.find(paymentQuery),
-    ]);
+    const acceptedQuotations = await Quotation.find({ customerId: c._id, status: 'accepted' });
+    const payments = await Payment.find(paymentQuery);
 
-    const totalInvoiced = invoices.reduce((sum, inv) => sum + inv.grandTotal, 0);
+    const totalContractValue = acceptedQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
     const totalPaid = payments.reduce((sum, pay) => sum + pay.amount, 0);
-    const outstanding = totalInvoiced - totalPaid;
+    const outstanding = Math.max(0, totalContractValue - totalPaid);
 
-    if (totalInvoiced > 0 || totalPaid > 0) {
+    if (totalContractValue > 0 || totalPaid > 0) {
       result.push({
         customerId: c._id,
         customerName: c.customerName,
         companyName: c.companyName,
-        totalInvoiced,
+        totalInvoiced: totalContractValue,
         totalPaid,
         outstanding,
       });
@@ -226,39 +222,35 @@ const getProjectReport = async (branchFilter, dateFilter, customStart, customEnd
 const getFinancialReport = async (branchFilter, dateFilter, customStart, customEnd) => {
   const { startDate, endDate } = parseDateFilter(dateFilter, customStart, customEnd);
 
-  const invoiceQuery = { ...branchFilter, status: { $ne: 'cancelled' } };
   const paymentQuery = { ...branchFilter };
   const poQuery = { ...branchFilter, status: 'received' };
   const expenseQuery = { ...branchFilter };
   const installationQuery = { ...branchFilter };
 
   if (startDate) {
-    invoiceQuery.invoiceDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
     paymentQuery.paymentDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
     poQuery.receivedDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
     expenseQuery.expenseDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
     installationQuery.startDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
   }
 
-  const [invoices, payments, receivedPOs, expenses, installations] = await Promise.all([
-    Invoice.find(invoiceQuery),
+  const [payments, receivedPOs, expenses, installations] = await Promise.all([
     Payment.find(paymentQuery),
     PurchaseOrder.find(poQuery),
     Expense.find(expenseQuery),
     Installation.find(installationQuery),
   ]);
 
-  const totalInvoiced = invoices.reduce((sum, inv) => sum + inv.grandTotal, 0);
+  // Revenue = actual cash received from customers via payment receipts
   const totalReceivedCash = payments.reduce((sum, pay) => sum + pay.amount, 0);
 
   const directExpenses = expenses.reduce((sum, exp) => sum + exp.amount, 0);
   const materialsPurchasesCost = receivedPOs.reduce((sum, po) => sum + po.grandTotal, 0);
 
-  // estimate labour costs dynamically using average wage rate of active labour in the branch/system
   const activeLabours = await Labour.find({ status: 'active', ...branchFilter });
-  const avgLabourWage = activeLabours.length > 0 
-    ? activeLabours.reduce((sum, l) => sum + (l.dailyWages || 0), 0) / activeLabours.length 
-    : 800; // standard fallback only if no active labour is registered in the database
+  const avgLabourWage = activeLabours.length > 0
+    ? activeLabours.reduce((sum, l) => sum + (l.dailyWages || 0), 0) / activeLabours.length
+    : 800;
 
   let labourCost = 0;
   installations.forEach((inst) => {
@@ -266,11 +258,11 @@ const getFinancialReport = async (branchFilter, dateFilter, customStart, customE
   });
 
   const totalOperatingCosts = directExpenses + materialsPurchasesCost + labourCost;
-  const netEarnings = totalInvoiced - totalOperatingCosts;
+  const netEarnings = totalReceivedCash - totalOperatingCosts;
 
   return {
     revenue: {
-      totalInvoiced,
+      totalInvoiced: totalReceivedCash,
       totalReceivedCash,
     },
     expenses: {
@@ -281,7 +273,7 @@ const getFinancialReport = async (branchFilter, dateFilter, customStart, customE
     },
     profitability: {
       netEarnings,
-      marginPercent: totalInvoiced > 0 ? (netEarnings / totalInvoiced) * 100 : 0,
+      marginPercent: totalReceivedCash > 0 ? (netEarnings / totalReceivedCash) * 100 : 0,
     },
   };
 };
@@ -321,9 +313,9 @@ const getBranchPerformanceReport = async (dateFilter, customStart, customEnd) =>
     const orders = await ProductionOrder.find(prodQuery);
     const totalProduced = orders.reduce((sum, o) => sum + (o.producedQuantity || 0), 0);
 
-    // 2. Financials
-    const invoiceQuery = { ...branchFilter, status: { $ne: 'cancelled' } };
-    if (startDate) invoiceQuery.invoiceDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
+    // 2. Financials — revenue from actual payment receipts
+    const branchPaymentQuery = { ...branchFilter };
+    if (startDate) branchPaymentQuery.paymentDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
 
     const expenseQuery = { ...branchFilter };
     if (startDate) expenseQuery.expenseDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
@@ -334,21 +326,21 @@ const getBranchPerformanceReport = async (dateFilter, customStart, customEnd) =>
     const installationQuery = { ...branchFilter };
     if (startDate) installationQuery.startDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
 
-    const [invoices, expenses, receivedPOs, installations] = await Promise.all([
-      Invoice.find(invoiceQuery),
+    const [branchPayments, expenses, receivedPOs, installations] = await Promise.all([
+      Payment.find(branchPaymentQuery),
       Expense.find(expenseQuery),
       PurchaseOrder.find(poQuery),
       Installation.find(installationQuery),
     ]);
 
-    const totalInvoiced = invoices.reduce((sum, inv) => sum + (inv.grandTotal || 0), 0);
+    const totalRevenue = branchPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
     const directExpenses = expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
     const materialsPurchasesCost = receivedPOs.reduce((sum, po) => sum + (po.grandTotal || 0), 0);
 
     const activeLabours = await Labour.find({ status: 'active', branchId: b._id });
-    const avgLabourWage = activeLabours.length > 0 
-      ? activeLabours.reduce((sum, l) => sum + (l.dailyWages || 0), 0) / activeLabours.length 
-      : 800; // standard fallback only if no active labour is registered
+    const avgLabourWage = activeLabours.length > 0
+      ? activeLabours.reduce((sum, l) => sum + (l.dailyWages || 0), 0) / activeLabours.length
+      : 800;
 
     let labourCost = 0;
     installations.forEach((inst) => {
@@ -356,8 +348,8 @@ const getBranchPerformanceReport = async (dateFilter, customStart, customEnd) =>
     });
 
     const totalOperatingCosts = directExpenses + materialsPurchasesCost + labourCost;
-    const netEarnings = totalInvoiced - totalOperatingCosts;
-    const marginPercent = totalInvoiced > 0 ? (netEarnings / totalInvoiced) * 100 : 0;
+    const netEarnings = totalRevenue - totalOperatingCosts;
+    const marginPercent = totalRevenue > 0 ? (netEarnings / totalRevenue) * 100 : 0;
 
     performance.push({
       branchId: b._id,
@@ -365,7 +357,7 @@ const getBranchPerformanceReport = async (dateFilter, customStart, customEnd) =>
       branchCode: b.branchCode,
       status: b.status,
       totalProduced,
-      revenue: totalInvoiced,
+      revenue: totalRevenue,
       operatingCosts: totalOperatingCosts,
       netProfit: netEarnings,
       marginPercent,
@@ -394,8 +386,8 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
   const allProdQuery = { ...branchFilter };
   if (startDate) allProdQuery.completedDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
 
-  const invoiceQuery = { ...branchFilter, status: { $ne: 'cancelled' } };
-  if (startDate) invoiceQuery.invoiceDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
+  const paymentQuery = { ...branchFilter };
+  if (startDate) paymentQuery.paymentDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
 
   const expenseQuery = { ...branchFilter };
   if (startDate) expenseQuery.expenseDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
@@ -406,10 +398,10 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
   const installationQuery = { ...branchFilter };
   if (startDate) installationQuery.startDate = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
 
-  const [completedOrders, allOrders, invoices, expenses, pos, installations, dashboardProjectsCount] = await Promise.all([
+  const [completedOrders, allOrders, dashboardPayments, expenses, pos, installations, dashboardProjectsCount] = await Promise.all([
     ProductionOrder.find(prodQuery),
     ProductionOrder.find(allProdQuery),
-    Invoice.find(invoiceQuery),
+    Payment.find(paymentQuery),
     Expense.find(expenseQuery),
     PurchaseOrder.find(poQuery),
     Installation.find(installationQuery),
@@ -420,7 +412,8 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
   const totalPlanned = allOrders.reduce((sum, o) => sum + (o.plannedQuantity || 0), 0);
   const efficiencyPercent = totalPlanned > 0 ? (totalProduced / totalPlanned) * 100 : 0;
 
-  const totalRevenue = invoices.reduce((sum, inv) => sum + (inv.grandTotal || 0), 0);
+  // Revenue = actual payments received from customers
+  const totalRevenue = dashboardPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
   const directExpenses = expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
   const materialsPurchasesCost = pos.reduce((sum, po) => sum + (po.grandTotal || 0), 0);
 
@@ -469,8 +462,8 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
         });
       }
 
-      const [customInvoices, customProd, customExpenses, customPos, customInstallations, customProjects] = await Promise.all([
-        Invoice.find({ ...branchFilter, status: { $ne: 'cancelled' }, invoiceDate: { $gte: startDate, $lte: endDate } }),
+      const [customPayments, customProd, customExpenses, customPos, customInstallations, customProjects] = await Promise.all([
+        Payment.find({ ...branchFilter, paymentDate: { $gte: startDate, $lte: endDate } }),
         ProductionOrder.find({ ...branchFilter, completedDate: { $gte: startDate, $lte: endDate } }),
         Expense.find({ ...branchFilter, expenseDate: { $gte: startDate, $lte: endDate } }),
         PurchaseOrder.find({ ...branchFilter, status: 'received', receivedDate: { $gte: startDate, $lte: endDate } }),
@@ -484,9 +477,9 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
         return chartData.find(slot => slot.hour === hour);
       };
 
-      customInvoices.forEach(inv => {
-        const slot = findHourSlot(inv.invoiceDate);
-        if (slot) slot.revenue += (inv.grandTotal || 0);
+      customPayments.forEach(p => {
+        const slot = findHourSlot(p.paymentDate);
+        if (slot) slot.revenue += (p.amount || 0);
       });
 
       customProd.forEach(po => {
@@ -542,8 +535,8 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
         });
       }
 
-      const [customInvoices, customProd, customExpenses, customPos, customInstallations, customProjects] = await Promise.all([
-        Invoice.find({ ...branchFilter, status: { $ne: 'cancelled' }, invoiceDate: { $gte: startDate, $lte: endDate } }),
+      const [customPayments, customProd, customExpenses, customPos, customInstallations, customProjects] = await Promise.all([
+        Payment.find({ ...branchFilter, paymentDate: { $gte: startDate, $lte: endDate } }),
         ProductionOrder.find({ ...branchFilter, completedDate: { $gte: startDate, $lte: endDate } }),
         Expense.find({ ...branchFilter, expenseDate: { $gte: startDate, $lte: endDate } }),
         PurchaseOrder.find({ ...branchFilter, status: 'received', receivedDate: { $gte: startDate, $lte: endDate } }),
@@ -557,9 +550,9 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
         return chartData.find(slot => slot.dateString === dateStr);
       };
 
-      customInvoices.forEach(inv => {
-        const slot = findDaySlot(inv.invoiceDate);
-        if (slot) slot.revenue += (inv.grandTotal || 0);
+      customPayments.forEach(p => {
+        const slot = findDaySlot(p.paymentDate);
+        if (slot) slot.revenue += (p.amount || 0);
       });
 
       customProd.forEach(po => {
@@ -621,8 +614,8 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
         cur.setMonth(cur.getMonth() + 1);
       }
 
-      const [customInvoices, customProd, customExpenses, customPos, customInstallations, customProjects] = await Promise.all([
-        Invoice.find({ ...branchFilter, status: { $ne: 'cancelled' }, invoiceDate: { $gte: startDate, $lte: endDate } }),
+      const [customPayments, customProd, customExpenses, customPos, customInstallations, customProjects] = await Promise.all([
+        Payment.find({ ...branchFilter, paymentDate: { $gte: startDate, $lte: endDate } }),
         ProductionOrder.find({ ...branchFilter, completedDate: { $gte: startDate, $lte: endDate } }),
         Expense.find({ ...branchFilter, expenseDate: { $gte: startDate, $lte: endDate } }),
         PurchaseOrder.find({ ...branchFilter, status: 'received', receivedDate: { $gte: startDate, $lte: endDate } }),
@@ -636,9 +629,9 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
         return chartData.find(m => m.monthIndex === d.getMonth() && m.year === d.getFullYear());
       };
 
-      customInvoices.forEach(inv => {
-        const slot = findMonthSlot(inv.invoiceDate);
-        if (slot) slot.revenue += (inv.grandTotal || 0);
+      customPayments.forEach(p => {
+        const slot = findMonthSlot(p.paymentDate);
+        if (slot) slot.revenue += (p.amount || 0);
       });
 
       customProd.forEach(po => {
@@ -691,8 +684,8 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
       });
     }
 
-    const [hourlyInvoices, hourlyProd, hourlyExpenses, hourlyPos, hourlyInstallations, hourlyProjects] = await Promise.all([
-      Invoice.find({ ...branchFilter, status: { $ne: 'cancelled' }, invoiceDate: { $gte: startOfToday, $lte: endOfToday } }),
+    const [hourlyPayments, hourlyProd, hourlyExpenses, hourlyPos, hourlyInstallations, hourlyProjects] = await Promise.all([
+      Payment.find({ ...branchFilter, paymentDate: { $gte: startOfToday, $lte: endOfToday } }),
       ProductionOrder.find({ ...branchFilter, completedDate: { $gte: startOfToday, $lte: endOfToday } }),
       Expense.find({ ...branchFilter, expenseDate: { $gte: startOfToday, $lte: endOfToday } }),
       PurchaseOrder.find({ ...branchFilter, status: 'received', receivedDate: { $gte: startOfToday, $lte: endOfToday } }),
@@ -706,9 +699,9 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
       return chartData.find(slot => slot.hour === hour);
     };
 
-    hourlyInvoices.forEach(inv => {
-      const slot = findHourSlot(inv.invoiceDate);
-      if (slot) slot.revenue += (inv.grandTotal || 0);
+    hourlyPayments.forEach(p => {
+      const slot = findHourSlot(p.paymentDate);
+      if (slot) slot.revenue += (p.amount || 0);
     });
 
     hourlyProd.forEach(po => {
@@ -769,8 +762,8 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
     const startWindow = chartData[0].start;
     const endWindow = chartData[chartData.length - 1].end;
 
-    const [dailyInvoices, dailyProd, dailyExpenses, dailyPos, dailyInstallations, dailyProjects] = await Promise.all([
-      Invoice.find({ ...branchFilter, status: { $ne: 'cancelled' }, invoiceDate: { $gte: startWindow, $lte: endWindow } }),
+    const [dailyPayments, dailyProd, dailyExpenses, dailyPos, dailyInstallations, dailyProjects] = await Promise.all([
+      Payment.find({ ...branchFilter, paymentDate: { $gte: startWindow, $lte: endWindow } }),
       ProductionOrder.find({ ...branchFilter, completedDate: { $gte: startWindow, $lte: endWindow } }),
       Expense.find({ ...branchFilter, expenseDate: { $gte: startWindow, $lte: endWindow } }),
       PurchaseOrder.find({ ...branchFilter, status: 'received', receivedDate: { $gte: startWindow, $lte: endWindow } }),
@@ -784,9 +777,9 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
       return chartData.find(slot => slot.dateString === dateStr);
     };
 
-    dailyInvoices.forEach(inv => {
-      const slot = findDaySlot(inv.invoiceDate);
-      if (slot) slot.revenue += (inv.grandTotal || 0);
+    dailyPayments.forEach(p => {
+      const slot = findDaySlot(p.paymentDate);
+      if (slot) slot.revenue += (p.amount || 0);
     });
 
     dailyProd.forEach(po => {
@@ -848,8 +841,8 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
     const startWindow = chartData[0].start;
     const endWindow = chartData[11].end;
 
-    const [monthlyInvoices, monthlyProd, monthlyExpenses, monthlyPos, monthlyInstallations, monthlyProjects] = await Promise.all([
-      Invoice.find({ ...branchFilter, status: { $ne: 'cancelled' }, invoiceDate: { $gte: startWindow, $lte: endWindow } }),
+    const [monthlyPayments, monthlyProd, monthlyExpenses, monthlyPos, monthlyInstallations, monthlyProjects] = await Promise.all([
+      Payment.find({ ...branchFilter, paymentDate: { $gte: startWindow, $lte: endWindow } }),
       ProductionOrder.find({ ...branchFilter, completedDate: { $gte: startWindow, $lte: endWindow } }),
       Expense.find({ ...branchFilter, expenseDate: { $gte: startWindow, $lte: endWindow } }),
       PurchaseOrder.find({ ...branchFilter, status: 'received', receivedDate: { $gte: startWindow, $lte: endWindow } }),
@@ -863,9 +856,9 @@ const getDashboardStats = async (branchFilter, dateFilter, customStart, customEn
       return chartData.find(m => m.monthIndex === d.getMonth() && m.year === d.getFullYear());
     };
 
-    monthlyInvoices.forEach(inv => {
-      const slot = findMonthSlot(inv.invoiceDate);
-      if (slot) slot.revenue += (inv.grandTotal || 0);
+    monthlyPayments.forEach(p => {
+      const slot = findMonthSlot(p.paymentDate);
+      if (slot) slot.revenue += (p.amount || 0);
     });
 
     monthlyProd.forEach(po => {

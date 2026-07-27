@@ -56,7 +56,7 @@ const FinancialReportPage = () => {
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--color-text-secondary)' }}>Total Invoiced Sales:</span>
+              <span style={{ color: 'var(--color-text-secondary)' }}>Total Revenue (Payments Received):</span>
               <strong>₹{revenue?.totalInvoiced?.toLocaleString('en-IN', { minimumFractionDigits: 2 }) || 0}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>

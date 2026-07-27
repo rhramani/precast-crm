@@ -1,6 +1,5 @@
 const mongoose = require('mongoose');
 const Payment = require('./model');
-const Invoice = require('../invoices/model');
 const Customer = require('../customers/model');
 
 const buildMeta = (page, limit, total) => ({
@@ -11,7 +10,7 @@ const buildMeta = (page, limit, total) => ({
 });
 
 // 1. List Payments
-const listPayments = async (branchFilter, { page = 1, limit = 10, search, customerId }) => {
+const listPayments = async (branchFilter, { page = 1, limit = 10, search, customerId, startDate, endDate }) => {
   const filter = { ...branchFilter };
   if (search) {
     filter.paymentNumber = { $regex: search, $options: 'i' };
@@ -19,13 +18,22 @@ const listPayments = async (branchFilter, { page = 1, limit = 10, search, custom
   if (customerId) {
     filter.customerId = customerId;
   }
+  if (startDate || endDate) {
+    filter.paymentDate = {};
+    if (startDate) filter.paymentDate.$gte = new Date(startDate);
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      filter.paymentDate.$lte = end;
+    }
+  }
 
   const skip = (page - 1) * limit;
 
   const [payments, total] = await Promise.all([
     Payment.find(filter)
       .populate('customerId', 'customerName companyName mobile')
-      .sort({ createdAt: -1 })
+      .sort({ paymentDate: -1 })
       .skip(skip)
       .limit(Number(limit)),
     Payment.countDocuments(filter),
@@ -57,7 +65,7 @@ const createPayment = async (branchId, userId, data) => {
 
     const paymentNumber = data.paymentNumber || `PAY-${Date.now().toString().slice(-8)}`;
 
-    // Uniqueness
+    // Uniqueness check
     const conflict = await Payment.findOne({ branchId, paymentNumber }, null, queryOpts);
     if (conflict) {
       const err = new Error(`Payment voucher '${paymentNumber}' already exists`);
@@ -65,33 +73,7 @@ const createPayment = async (branchId, userId, data) => {
       throw err;
     }
 
-    // Distribute payment to oldest unpaid invoices (FIFO)
-    let amountToAllocate = Number(data.amount);
-
-    const pendingInvoices = await Invoice.find({
-      customerId: customer._id,
-      status: { $in: ['unpaid', 'partially_paid'] },
-    }, null, queryOpts).sort({ invoiceDate: 1 });
-
-    for (const inv of pendingInvoices) {
-      if (amountToAllocate <= 0) break;
-
-      const remainingDue = inv.grandTotal - inv.paidAmount;
-
-      if (remainingDue <= amountToAllocate) {
-        inv.paidAmount = inv.grandTotal;
-        inv.status = 'paid';
-        amountToAllocate -= remainingDue;
-      } else {
-        inv.paidAmount += amountToAllocate;
-        inv.status = 'partially_paid';
-        amountToAllocate = 0;
-      }
-
-      await inv.save(queryOpts);
-    }
-
-    // Save payment details
+    // Save payment receipt
     const payment = await Payment.create(
       [
         {
@@ -147,8 +129,43 @@ const getPayment = async (id, branchFilter) => {
   return payment;
 };
 
+// 3. Update Payment
+const updatePayment = async (id, branchFilter, data) => {
+  const payment = await Payment.findOne({ _id: id, ...branchFilter });
+  if (!payment) {
+    const err = new Error('Payment record not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  // Update fields
+  if (data.amount !== undefined) payment.amount = Number(data.amount);
+  if (data.paymentMethod !== undefined) payment.paymentMethod = data.paymentMethod;
+  if (data.paymentDate !== undefined) payment.paymentDate = data.paymentDate;
+  if (data.paymentNumber !== undefined && data.paymentNumber.trim() !== '') payment.paymentNumber = data.paymentNumber;
+  if (data.referenceNumber !== undefined) payment.referenceNumber = data.referenceNumber;
+  if (data.remarks !== undefined) payment.remarks = data.remarks;
+  if (data.branchId !== undefined && data.branchId !== '') payment.branchId = data.branchId;
+
+  await payment.save();
+  return payment;
+};
+
+// 4. Delete Payment
+const deletePayment = async (id, branchFilter) => {
+  const payment = await Payment.findOneAndDelete({ _id: id, ...branchFilter });
+  if (!payment) {
+    const err = new Error('Payment record not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  return { success: true };
+};
+
 module.exports = {
   listPayments,
   createPayment,
   getPayment,
+  updatePayment,
+  deletePayment,
 };

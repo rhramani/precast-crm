@@ -43,7 +43,7 @@ const CustomerReportPage = () => {
               <tr style={{ borderBottom: '2px solid var(--color-border)', textAlign: 'left' }}>
                 <th style={{ padding: '8px 0', color: 'var(--color-text-secondary)' }}>Customer Name</th>
                 <th style={{ padding: '8px', color: 'var(--color-text-secondary)' }}>Company</th>
-                <th style={{ padding: '8px', textAlign: 'right', color: 'var(--color-text-secondary)' }}>Total Invoiced</th>
+                <th style={{ padding: '8px', textAlign: 'right', color: 'var(--color-text-secondary)' }}>Contract Value</th>
                 <th style={{ padding: '8px', textAlign: 'right', color: 'var(--color-text-secondary)' }}>Total Paid</th>
                 <th style={{ padding: '8px 0', textAlign: 'right', color: 'var(--color-text-secondary)' }}>Outstanding Balance</th>
               </tr>

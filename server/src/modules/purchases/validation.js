@@ -49,6 +49,33 @@ const receivePoSchema = Joi.object({
   remarks: Joi.string().trim().allow('', null),
 });
 
+const createSupplierPaymentSchema = Joi.object({
+  supplierId:      Joi.string().trim().required().messages({ 'any.required': 'Supplier reference is required' }),
+  amount:          Joi.number().positive().required().messages({
+    'number.positive': 'Payment amount must be greater than zero',
+    'any.required': 'Payment amount is required',
+  }),
+  paymentMethod:   Joi.string().valid('cash', 'bank_transfer', 'cheque', 'other').default('bank_transfer'),
+  paymentNumber:   Joi.string().trim().allow('', null),
+  paymentDate:     Joi.date().default(() => new Date()),
+  referenceNumber: Joi.string().trim().allow('', null, ''),
+  remarks:         Joi.string().trim().allow('', null, ''),
+  branchId:        Joi.string().trim().allow('', null),
+});
+
+const updateSupplierPaymentSchema = Joi.object({
+  amount:          Joi.number().positive().required().messages({
+    'number.positive': 'Payment amount must be greater than zero',
+    'any.required': 'Payment amount is required',
+  }),
+  paymentMethod:   Joi.string().valid('cash', 'bank_transfer', 'cheque', 'other').default('bank_transfer'),
+  paymentNumber:   Joi.string().trim().allow('', null),
+  paymentDate:     Joi.date().required().messages({ 'any.required': 'Payment date is required' }),
+  referenceNumber: Joi.string().trim().allow('', null, ''),
+  remarks:         Joi.string().trim().allow('', null, ''),
+  branchId:        Joi.string().trim().allow('', null),
+});
+
 const validate = (schema) => (req, res, next) => {
   const { error } = schema.validate(req.body, { abortEarly: false });
   if (error) {
@@ -64,5 +91,7 @@ module.exports = {
   createPoSchema,
   updatePoSchema,
   receivePoSchema,
+  createSupplierPaymentSchema,
+  updateSupplierPaymentSchema,
   validate,
 };

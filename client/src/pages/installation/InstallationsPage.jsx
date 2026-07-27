@@ -6,6 +6,7 @@ import {
   useCreateInstallationMutation,
   useUpdateInstallationMutation,
   useUpdateInstallationStatusMutation,
+  useDeleteInstallationMutation,
 } from '../../store/api/installationApi';
 import { useGetProjectsQuery } from '../../store/api/projectApi';
 import { useGetProductsQuery } from '../../store/api/productApi';
@@ -15,6 +16,7 @@ import DataTable from '../../components/ui/DataTable';
 import FormDrawer from '../../components/ui/FormDrawer';
 import StatusBadge from '../../components/ui/StatusBadge';
 import ActionsDropdown from '../../components/ui/ActionsDropdown';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 
 const InstallationsPage = () => {
   const navigate = useNavigate();
@@ -51,9 +53,11 @@ const InstallationsPage = () => {
   const [createInstallation] = useCreateInstallationMutation();
   const [updateInstallation] = useUpdateInstallationMutation();
   const [updateStatus] = useUpdateInstallationStatusMutation();
+  const [deleteInstallation] = useDeleteInstallationMutation();
 
-  // Drawer States
+  // Drawer / Dialog States
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState({ isOpen: false, id: null });
   const [selectedInstall, setSelectedInstall] = useState(null);
   const [form, setForm] = useState({
     projectId: '',
@@ -222,6 +226,21 @@ const InstallationsPage = () => {
     }
   };
 
+  const handleDeleteInstallation = (id) => {
+    setConfirmDialog({ isOpen: true, id });
+  };
+
+  const handleConfirmDelete = async () => {
+    const { id } = confirmDialog;
+    if (!id) return;
+    try {
+      await deleteInstallation(id).unwrap();
+      setConfirmDialog({ isOpen: false, id: null });
+    } catch (err) {
+      alert(err?.data?.message || 'Failed to delete installation record');
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setValidationErrors({});
@@ -294,8 +313,9 @@ const InstallationsPage = () => {
           { label: 'View Details', onClick: () => navigate(`/installation/${row._id}`), type: 'info' },
           row.status === 'planned' && { label: 'Edit Crew', onClick: () => handleOpenEdit(row), type: 'primary' },
           row.status === 'planned' && { label: 'Start Crew', onClick: () => handleStatusTransition(row._id, 'in_progress'), type: 'success' },
-          row.status === 'in_progress' && { label: 'Complete Install', onClick: () => handleStatusTransition(row._id, 'completed'), type: 'success' }
-        ];
+          row.status === 'in_progress' && { label: 'Complete Install', onClick: () => handleStatusTransition(row._id, 'completed'), type: 'success' },
+          { label: 'Delete Log', onClick: () => handleDeleteInstallation(row._id), type: 'danger' }
+        ].filter(Boolean);
         return <ActionsDropdown actions={actions} />;
       },
     },
@@ -504,6 +524,14 @@ const InstallationsPage = () => {
           </div>
         </div>
       </FormDrawer>
+
+      <ConfirmDialog
+        isOpen={confirmDialog.isOpen}
+        title="Delete Installation Record"
+        message="Are you sure you want to delete this installation record? This action is permanent."
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmDialog({ isOpen: false, id: null })}
+      />
     </div>
   );
 };

@@ -1,0 +1,8 @@
+@import "../customers/CustomerDetail.css";
+
+/* Specific styles for Supplier Detail Page */
+.cd-po-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -14,7 +14,17 @@ export const paymentApi = apiSlice.injectEndpoints({
 
     createPayment: builder.mutation({
       query: (body) => ({ url: '/payments', method: 'POST', body }),
-      invalidatesTags: ['Payment', 'Invoice', 'Customer'],
+      invalidatesTags: ['Payment', 'Customer'],
+    }),
+
+    updatePayment: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/payments/${id}`, method: 'PUT', body }),
+      invalidatesTags: (result, error, { id }) => [{ type: 'Payment', id }, 'Payment', 'Customer'],
+    }),
+
+    deletePayment: builder.mutation({
+      query: (id) => ({ url: `/payments/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Payment', 'Customer'],
     }),
   }),
 });
@@ -23,4 +33,6 @@ export const {
   useGetPaymentsQuery,
   useGetPaymentQuery,
   useCreatePaymentMutation,
+  useUpdatePaymentMutation,
+  useDeletePaymentMutation,
 } = paymentApi;

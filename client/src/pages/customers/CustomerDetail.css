@@ -537,3 +537,204 @@
     padding-bottom: 4px;
   }
 }
+
+/* ── Print Styles for Bill / Statement ──────────────────── */
+.printable-bill-doc {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  
+  .printable-bill-doc, .printable-bill-doc * {
+    visibility: visible;
+  }
+  
+  .printable-bill-doc {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    display: block !important;
+    background: #fff !important;
+    color: #000 !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    padding: 20px !important;
+  }
+
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+}
+
+.pb-header {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 3px solid #1e3a8a;
+  padding-bottom: 16px;
+  margin-bottom: 24px;
+}
+
+.pb-company-name {
+  font-size: 24px;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin: 0 0 6px 0;
+}
+
+.pb-company-info {
+  font-size: 12px;
+  color: #4b5563;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.pb-statement-title {
+  text-align: right;
+}
+
+.pb-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #1e3a8a;
+  margin: 0 0 8px 0;
+  text-transform: uppercase;
+}
+
+.pb-meta-text {
+  font-size: 12px;
+  color: #4b5563;
+  margin: 2px 0;
+}
+
+.pb-bill-to {
+  margin-bottom: 24px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 16px;
+}
+
+.pb-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e3a8a;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0 0 10px 0;
+  border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 6px;
+}
+
+.pb-client-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111827;
+  margin: 0 0 4px 0;
+}
+
+.pb-client-info {
+  font-size: 12px;
+  color: #4b5563;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.pb-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.pb-summary-box {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 12px;
+  text-align: center;
+  background: #f9fafb;
+}
+
+.pb-summary-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #6b7280;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.pb-summary-value {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pb-summary-value--success { color: #10b981; }
+.pb-summary-value--danger { color: #ef4444; }
+
+.pb-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 30px;
+}
+
+.pb-table th {
+  background: #1e3a8a;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid #1e3a8a;
+}
+
+.pb-table td {
+  font-size: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  color: #374151;
+}
+
+.pb-table tr:nth-child(even) {
+  background: #f9fafb;
+}
+
+.pb-table td.right, .pb-table th.right {
+  text-align: right;
+}
+
+.pb-status-stamp-container {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.pb-status-stamp {
+  border: 4px double #10b981;
+  color: #10b981;
+  font-size: 18px;
+  font-weight: 800;
+  padding: 8px 18px;
+  border-radius: 6px;
+  text-transform: uppercase;
+  transform: rotate(-5deg);
+  display: inline-block;
+}
+
+.pb-status-stamp--pending {
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+.pb-footer-note {
+  margin-top: 40px;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 12px;
+  text-align: center;
+  font-size: 11px;
+  color: #9ca3af;
+}

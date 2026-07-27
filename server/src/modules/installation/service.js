@@ -147,10 +147,22 @@ const updateStatus = async (id, branchFilter, status) => {
   return await updateInstallation(id, branchFilter, { status });
 };
 
+// 5. Delete Installation
+const deleteInstallation = async (id, branchFilter) => {
+  const installation = await Installation.findOneAndDelete({ _id: id, ...branchFilter });
+  if (!installation) {
+    const err = new Error('Installation record not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  return { success: true };
+};
+
 module.exports = {
   listInstallations,
   createInstallation,
   getInstallation,
   updateInstallation,
   updateStatus,
+  deleteInstallation,
 };

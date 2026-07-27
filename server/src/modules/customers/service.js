@@ -2,9 +2,7 @@ const Customer = require('./model');
 const Project = require('../projects/model');
 const Site = require('../sites/model');
 const Quotation = require('../quotations/model');
-const Invoice = require('../invoices/model');
 const Payment = require('../payments/model');
-const { getInvoicesByCustomer, getCustomerOutstandingData } = require('../invoices/service');
 const DistanceCache = require('./distanceCacheModel');
 const { getDrivingDistance } = require('../../utils/distance');
 
@@ -36,9 +34,8 @@ const listCustomers = async ({ page = 1, limit = 10, search, status }) => {
   const customerIds = customers.map((c) => c._id);
 
   // Bulk query all associated collections in parallel
-  const [quotations, invoices, payments, projects] = await Promise.all([
+  const [quotations, payments, projects] = await Promise.all([
     Quotation.find({ customerId: { $in: customerIds }, status: 'accepted' }),
-    Invoice.find({ customerId: { $in: customerIds } }),
     Payment.find({ customerId: { $in: customerIds } }),
     Project.find({ customerId: { $in: customerIds } }),
   ]);
@@ -48,7 +45,6 @@ const listCustomers = async ({ page = 1, limit = 10, search, status }) => {
 
   // Map collections by customerId for O(1) in-memory lookup
   const quotationsByCustomer = {};
-  const invoicesByCustomer = {};
   const paymentsByCustomer = {};
   const projectsByCustomer = {};
   const sitesByProject = {};
@@ -56,7 +52,6 @@ const listCustomers = async ({ page = 1, limit = 10, search, status }) => {
   customerIds.forEach((id) => {
     const idStr = id.toString();
     quotationsByCustomer[idStr] = [];
-    invoicesByCustomer[idStr] = [];
     paymentsByCustomer[idStr] = [];
     projectsByCustomer[idStr] = [];
   });
@@ -64,11 +59,6 @@ const listCustomers = async ({ page = 1, limit = 10, search, status }) => {
   quotations.forEach((q) => {
     const cId = q.customerId?.toString();
     if (quotationsByCustomer[cId]) quotationsByCustomer[cId].push(q);
-  });
-
-  invoices.forEach((inv) => {
-    const cId = inv.customerId?.toString();
-    if (invoicesByCustomer[cId]) invoicesByCustomer[cId].push(inv);
   });
 
   payments.forEach((p) => {
@@ -93,14 +83,9 @@ const listCustomers = async ({ page = 1, limit = 10, search, status }) => {
   const customersWithPending = customers.map((c) => {
     const idStr = c._id.toString();
 
-    // Calculate outstanding info matching the logic of getCustomerOutstandingData
+    // Outstanding = accepted quotation total − total payments received
     const custQuotations = quotationsByCustomer[idStr] || [];
-    let totalContractValue = custQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
-
-    if (totalContractValue === 0) {
-      const custInvoices = invoicesByCustomer[idStr] || [];
-      totalContractValue = custInvoices.reduce((sum, inv) => sum + (inv.grandTotal || 0), 0);
-    }
+    const totalContractValue = custQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
 
     const custPayments = paymentsByCustomer[idStr] || [];
     const totalPaid = custPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
@@ -152,22 +137,30 @@ const getCustomer = async (id) => {
   return customer;
 };
 
-// GET /customers/:id/ledger — pulls real invoice data
+// Inline helper: compute outstanding based on accepted quotations and payments
+const computeCustomerOutstanding = async (customerId) => {
+  const acceptedQuotations = await Quotation.find({ customerId, status: 'accepted' });
+  const totalContractValue = acceptedQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
+  const payments = await Payment.find({ customerId });
+  const totalPaid = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const outstandingAmount = Math.max(0, totalContractValue - totalPaid);
+  return { totalInvoiced: totalContractValue, totalPaid, outstandingAmount };
+};
+
+// GET /customers/:id/ledger — returns payment receipts as transactions
 const getCustomerLedger = async (id) => {
   await getCustomer(id);
-  const invoices = await getInvoicesByCustomer(id);
-  const { totalInvoiced, totalPaid, outstandingAmount } = await getCustomerOutstandingData(id);
+  const payments = await Payment.find({ customerId: id }).sort({ paymentDate: -1 });
+  const { totalInvoiced, totalPaid, outstandingAmount } = await computeCustomerOutstanding(id);
 
-  const transactions = invoices.map((inv) => ({
-    _id: inv._id,
-    invoiceNumber: inv.invoiceNumber,
-    projectName: inv.projectId?.projectName || '—',
-    date: inv.invoiceDate,
-    grandTotal: inv.grandTotal,
-    paidAmount: inv.paidAmount,
-    balance: inv.grandTotal - inv.paidAmount,
-    status: inv.status,
-    dueDate: inv.dueDate,
+  const transactions = payments.map((p) => ({
+    _id: p._id,
+    paymentNumber: p.paymentNumber,
+    date: p.paymentDate,
+    amount: p.amount,
+    paymentMethod: p.paymentMethod,
+    referenceNumber: p.referenceNumber,
+    remarks: p.remarks,
   }));
 
   return {
@@ -179,7 +172,7 @@ const getCustomerLedger = async (id) => {
 // GET /customers/:id/outstanding — real outstanding balance
 const getCustomerOutstanding = async (id) => {
   const customer = await getCustomer(id);
-  const { totalInvoiced, totalPaid, outstandingAmount } = await getCustomerOutstandingData(id);
+  const { totalInvoiced, totalPaid, outstandingAmount } = await computeCustomerOutstanding(id);
   const projects = await Project.find({ customerId: id });
 
   return {

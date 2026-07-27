@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import {
   useGetSuppliersQuery,
@@ -9,6 +10,7 @@ import {
 import DataTable from '../../components/ui/DataTable';
 import FormDrawer from '../../components/ui/FormDrawer';
 import StatusBadge from '../../components/ui/StatusBadge';
+import AvatarInitials from '../../components/ui/AvatarInitials';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input/max';
 import 'react-phone-number-input/style.css';
 import { restrictPhoneNumber } from '../../utils/phoneUtils';
@@ -16,6 +18,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import ActionsDropdown from '../../components/ui/ActionsDropdown';
 
 const SuppliersPage = () => {
+  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [search, setSearch] = useState('');
@@ -154,11 +157,55 @@ const SuppliersPage = () => {
   };
 
   const columns = [
-    { key: 'supplierName', label: 'Supplier Name', sortable: true },
+    {
+      key: 'supplierName',
+      label: 'Supplier Name',
+      sortable: true,
+      render: (val, row) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <AvatarInitials name={val || '?'} />
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <span>{val}</span>
+            {row.hasPendingPayment && (
+              <span className="badge badge--danger" style={{ fontSize: '10px', marginTop: '2px', display: 'inline-flex', alignItems: 'center', width: 'fit-content' }}>
+                ⚠️ Pending: ₹{row.pendingPayment?.toLocaleString('en-IN')}
+              </span>
+            )}
+          </div>
+        </div>
+      ),
+    },
     { key: 'contactPerson', label: 'Contact Person' },
     { key: 'mobileNumber', label: 'Mobile Number' },
     { key: 'email', label: 'Email Address' },
     { key: 'gstNumber', label: 'GSTIN (GST Number)' },
+    {
+      key: 'totalPurchased',
+      label: 'Total Purchased',
+      render: (val) => (
+        <span style={{ fontWeight: '600' }}>
+          ₹{(val ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+        </span>
+      )
+    },
+    {
+      key: 'totalPaid',
+      label: 'Total Paid',
+      render: (val) => (
+        <span style={{ color: 'var(--color-success)', fontWeight: '600' }}>
+          ₹{(val ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+        </span>
+      )
+    },
+    {
+      key: 'pendingPayment',
+      label: 'Pending Payment',
+      render: (val) => (
+        <strong style={{ color: val > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
+          ₹{(val ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+        </strong>
+      )
+    },
     { key: 'paymentTerms', label: 'Payment Terms' },
     {
       key: 'status',
@@ -182,6 +229,7 @@ const SuppliersPage = () => {
       render: (_, row) => (
         <ActionsDropdown
           actions={[
+            { label: 'View Details', onClick: () => navigate(`/purchases/suppliers/${row._id}`), type: 'info' },
             { label: 'Edit Supplier', onClick: () => handleOpenEdit(row), type: 'primary' },
             { divider: true },
             { label: 'Delete', onClick: () => handleDeleteSupplier(row._id), type: 'danger' }
@@ -207,6 +255,7 @@ const SuppliersPage = () => {
         onSearch={handleSearch}
         onSort={handleSort}
         isLoading={isLoading}
+        getRowClassName={(row) => row.hasPendingPayment ? 'data-table__row--alert' : ''}
         filters={
           <div className="filter-group">
             <label className="field-label">Status</label>

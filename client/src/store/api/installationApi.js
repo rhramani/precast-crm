@@ -34,6 +34,11 @@ export const installationApi = apiSlice.injectEndpoints({
         'Site',
       ],
     }),
+
+    deleteInstallation: builder.mutation({
+      query: (id) => ({ url: `/installation/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Installation'],
+    }),
   }),
 });
 
@@ -43,4 +48,5 @@ export const {
   useCreateInstallationMutation,
   useUpdateInstallationMutation,
   useUpdateInstallationStatusMutation,
+  useDeleteInstallationMutation,
 } = installationApi;

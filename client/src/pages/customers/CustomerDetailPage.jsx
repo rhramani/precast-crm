@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Edit2, ClipboardList, Receipt, DollarSign, CheckCircle, AlertTriangle, History } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Edit2, ClipboardList, DollarSign, CheckCircle, AlertTriangle, History, Printer } from 'lucide-react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { selectCurrentRole, selectCurrentBranchId } from '../../store/slices/authSlice';
@@ -9,8 +9,10 @@ import {
   useGetCustomerOutstandingQuery,
   useUpdateCustomerMutation,
 } from '../../store/api/customerApi';
-import { useCreatePaymentMutation, useGetPaymentsQuery } from '../../store/api/paymentApi';
+import { useCreatePaymentMutation } from '../../store/api/paymentApi';
 import { useGetProjectsQuery } from '../../store/api/projectApi';
+import { useGetBranchesQuery } from '../../store/api/branchApi';
+import { useGetQuotationsQuery } from '../../store/api/quotationApi';
 import FormDrawer from '../../components/ui/FormDrawer';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input/max';
@@ -61,6 +63,7 @@ const CustomerDetailPage = () => {
   const { data: ledgerRes, isLoading: ledgerLoading } = useGetCustomerLedgerQuery(id);
   const { data: outstandingRes, isLoading: outLoading } = useGetCustomerOutstandingQuery(id);
   const { data: projectsRes } = useGetProjectsQuery({ limit: 200 });
+  const { data: quotesRes } = useGetQuotationsQuery({ limit: 1000 });
 
   const customer = custRes?.data?.customer;
   const ledger = ledgerRes?.data;
@@ -68,6 +71,11 @@ const CustomerDetailPage = () => {
   const allProjects = projectsRes?.data?.projects || [];
   const customerProjects = allProjects.filter(
     (p) => (p.customerId?._id || p.customerId) === id
+  );
+  
+  const allQuotations = quotesRes?.data?.quotations || [];
+  const customerQuotations = allQuotations.filter(
+    (q) => (q.customerId?._id || q.customerId) === id && q.status === 'accepted'
   );
 
   /* ── Mutations ───────────────────────────────────────── */
@@ -92,8 +100,49 @@ const CustomerDetailPage = () => {
   const [paymentValidationErrors, setPaymentValidationErrors] = useState({});
 
   /* ── Extra queries ── */
-  const { data: paymentsRes, isLoading: paymentsLoading } = useGetPaymentsQuery({ customerId: id });
-  const payments = paymentsRes?.data?.payments || [];
+  const { data: branchData } = useGetBranchesQuery({ limit: 100 });
+  const branches = branchData?.data?.branches || [];
+
+  const statementTransactions = useMemo(() => {
+    const txList = [];
+    
+    // Add charges (accepted quotations)
+    customerQuotations.forEach((q) => {
+      txList.push({
+        date: new Date(q.createdAt),
+        type: 'Quotation Charge (Accepted)',
+        ref: q.quoteNumber,
+        charge: q.grandTotal || 0,
+        credit: 0,
+      });
+    });
+
+    // Add credits (payments received)
+    if (ledger?.transactions) {
+      ledger.transactions.forEach((p) => {
+        txList.push({
+          date: new Date(p.date),
+          type: `Payment Received (${p.paymentMethod?.replace('_', ' ')})`,
+          ref: p.paymentNumber || 'PAY-RCV',
+          charge: 0,
+          credit: p.amount || 0,
+        });
+      });
+    }
+
+    // Sort by date ascending
+    txList.sort((a, b) => a.date - b.date);
+
+    // Compute running balance
+    let bal = 0;
+    return txList.map((tx) => {
+      bal = bal + tx.charge - tx.credit;
+      return {
+        ...tx,
+        balance: bal,
+      };
+    });
+  }, [customerQuotations, ledger?.transactions]);
 
 
   const handleOpenLogPayment = () => {
@@ -239,18 +288,22 @@ const CustomerDetailPage = () => {
             <DollarSign size={14} />
             Log Payment
           </button>
+          <button className="btn btn--glass" onClick={() => window.print()} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(255, 255, 255, 0.18)', border: '1px solid rgba(255, 255, 255, 0.3)' }}>
+            <Printer size={14} />
+            Generate Bill
+          </button>
         </div>
       </div>
 
       {/* ── Stat Cards ── */}
       <div className="cd-stats">
         <div className="cd-stat-card cd-stat-card--info">
-          <span className="cd-stat-card__label">Total Payment to Receive</span>
+          <span className="cd-stat-card__label">Total Contract Value</span>
           <span className="cd-stat-card__value" style={{ color: 'var(--color-info)' }}>
             {`₹${totalInvoiced.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}
           </span>
           <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', fontWeight: '500' }}>
-            {`${ledger?.transactions?.length ?? 0} invoice(s)`}
+            From accepted quotations
           </span>
         </div>
 
@@ -287,7 +340,7 @@ const CustomerDetailPage = () => {
 
       {/* ── Tabs ── */}
       <div className="cd-tabs">
-        {['overview', 'invoices', 'payments', 'outstanding'].map((tab) => (
+        {['overview', 'payments', 'outstanding'].map((tab) => (
           <button
             key={tab}
             className={`cd-tab ${activeTab === tab ? 'cd-tab--active' : ''}`}
@@ -295,8 +348,7 @@ const CustomerDetailPage = () => {
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
           >
             {tab === 'overview' && <><ClipboardList size={15} /> Overview</>}
-            {tab === 'invoices' && <><Receipt size={15} /> Invoice Ledger</>}
-            {tab === 'payments' && <><History size={15} /> Payment History</>}
+            {tab === 'payments' && <><History size={15} /> Payment Receipts</>}
             {tab === 'outstanding' && <><DollarSign size={15} /> Outstanding</>}
           </button>
         ))}
@@ -359,71 +411,65 @@ const CustomerDetailPage = () => {
         </div>
       )}
 
-      {/* ── Tab: Invoice Ledger ── */}
-      {activeTab === 'invoices' && (
+      {/* ── Tab: Payment Receipts ── */}
+      {activeTab === 'payments' && (
         <div className="cd-panel">
-          <h3 className="cd-panel__title">Invoice Ledger</h3>
+          <h3 className="cd-panel__title">Payment Receipts</h3>
           {ledgerLoading ? (
-            <div className="cd-loading">Loading ledger…</div>
+            <div className="cd-loading">Loading receipts…</div>
           ) : !ledger?.transactions?.length ? (
             <div className="cd-empty">
-              <div className="cd-empty__icon" style={{ opacity: 0.5 }}><Receipt size={40} /></div>
-              <div className="cd-empty__text">No invoices raised for this customer yet.</div>
+              <div className="cd-empty__icon" style={{ opacity: 0.5 }}><DollarSign size={40} /></div>
+              <div className="cd-empty__text">No payment receipts recorded for this customer yet.</div>
             </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="cd-ledger-table">
                 <thead>
                   <tr>
-                    <th>Invoice #</th>
-                    <th>Project</th>
-                    <th>Date</th>
-                    <th>Due Date</th>
-                    <th style={{ textAlign: 'right' }}>Amount</th>
-                    <th style={{ textAlign: 'right' }}>Paid</th>
-                    <th style={{ textAlign: 'right' }}>Balance</th>
-                    <th>Status</th>
+                    <th>Voucher #</th>
+                    <th>Payment Date</th>
+                    <th>Payment Mode</th>
+                    <th>Reference No.</th>
+                    <th>Remarks</th>
+                    <th style={{ textAlign: 'right' }}>Amount Received</th>
                   </tr>
                 </thead>
                 <tbody>
                   {ledger.transactions.map((tx) => (
                     <tr key={tx._id}>
-                      <td style={{ fontWeight: 'var(--font-medium)' }}>{tx.invoiceNumber}</td>
-                      <td style={{ color: 'var(--color-text-secondary)' }}>{tx.projectName}</td>
+                      <td style={{ fontWeight: 'var(--font-medium)' }}>{tx.paymentNumber}</td>
                       <td style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
                         {tx.date ? new Date(tx.date).toLocaleDateString('en-IN') : '—'}
                       </td>
-                      <td style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
-                        {tx.dueDate ? new Date(tx.dueDate).toLocaleDateString('en-IN') : '—'}
+                      <td style={{ textTransform: 'capitalize' }}>
+                        {tx.paymentMethod?.replace('_', ' ') || '—'}
                       </td>
-                      <td className="amount">₹{tx.grandTotal.toLocaleString('en-IN')}</td>
-                      <td className="amount" style={{ color: 'var(--color-success)' }}>
-                        ₹{(tx.paidAmount || 0).toLocaleString('en-IN')}
+                      <td style={{ color: 'var(--color-text-secondary)' }}>{tx.referenceNumber || '—'}</td>
+                      <td style={{ color: 'var(--color-text-secondary)' }}>{tx.remarks || '—'}</td>
+                      <td className="amount" style={{ color: 'var(--color-success)', fontWeight: 'var(--font-semibold)' }}>
+                        ₹{(tx.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
-                      <td className={`amount ${tx.balance > 0 ? 'balance-negative' : 'balance-positive'}`}>
-                        ₹{tx.balance.toLocaleString('en-IN')}
-                      </td>
-                      <td><StatusBadge status={tx.status} /></td>
                     </tr>
                   ))}
                 </tbody>
                 {/* Summary row */}
                 <tfoot>
                   <tr style={{ background: 'var(--color-bg)' }}>
-                    <td colSpan={4} style={{ fontWeight: 'var(--font-semibold)', padding: '10px 12px', borderTop: '2px solid var(--color-border)' }}>
-                      Total
+                    <td colSpan={5} style={{ fontWeight: 'var(--font-semibold)', padding: '10px 12px', borderTop: '2px solid var(--color-border)' }}>
+                      Total Received
                     </td>
-                    <td className="amount" style={{ borderTop: '2px solid var(--color-border)', fontWeight: 'var(--font-semibold)' }}>
-                      ₹{(ledger.summary?.totalInvoiced || 0).toLocaleString('en-IN')}
+                    <td className="amount" style={{ borderTop: '2px solid var(--color-border)', fontWeight: 'var(--font-bold)', color: 'var(--color-success)' }}>
+                      ₹{(ledger.summary?.totalPaid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </td>
-                    <td className="amount" style={{ borderTop: '2px solid var(--color-border)', fontWeight: 'var(--font-semibold)', color: 'var(--color-success)' }}>
-                      ₹{(ledger.summary?.totalPaid || 0).toLocaleString('en-IN')}
+                  </tr>
+                  <tr style={{ background: 'var(--color-bg)' }}>
+                    <td colSpan={5} style={{ fontWeight: 'var(--font-semibold)', padding: '6px 12px 10px', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
+                      Pending Balance
                     </td>
-                    <td className={`amount ${ledger.summary?.outstandingAmount > 0 ? 'balance-negative' : 'balance-positive'}`}
-                      style={{ borderTop: '2px solid var(--color-border)', fontWeight: 'var(--font-bold)' }}>
-                      ₹{(ledger.summary?.outstandingAmount || 0).toLocaleString('en-IN')}
+                    <td className="amount" style={{ fontWeight: 'var(--font-bold)', color: ledger.summary?.outstandingAmount > 0 ? 'var(--color-danger)' : 'var(--color-success)', fontSize: 'var(--text-sm)' }}>
+                      ₹{(ledger.summary?.outstandingAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </td>
-                    <td style={{ borderTop: '2px solid var(--color-border)' }} />
                   </tr>
                 </tfoot>
               </table>
@@ -442,7 +488,7 @@ const CustomerDetailPage = () => {
             <>
               <div className="cd-outstanding-grid">
                 <div className="cd-outstanding-item">
-                  <div className="cd-outstanding-item__label">Total Invoiced</div>
+                  <div className="cd-outstanding-item__label">Total Contract Value</div>
                   <div className="cd-outstanding-item__value" style={{ color: 'var(--color-text-primary)' }}>
                     ₹{(outstanding?.totalInvoiced || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
@@ -502,63 +548,7 @@ const CustomerDetailPage = () => {
         </div>
       )}
 
-      {/* ── Tab: Payment History ── */}
-      {activeTab === 'payments' && (
-        <div className="cd-panel">
-          <h3 className="cd-panel__title">Payment History</h3>
-          {paymentsLoading ? (
-            <div className="cd-loading">Loading payments…</div>
-          ) : !payments.length ? (
-            <div className="cd-empty">
-              <div className="cd-empty__icon" style={{ opacity: 0.5 }}><DollarSign size={40} /></div>
-              <div className="cd-empty__text">No payments recorded for this customer yet.</div>
-            </div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="cd-ledger-table">
-                <thead>
-                  <tr>
-                    <th>Voucher #</th>
-                    <th>Payment Date</th>
-                    <th>Payment Method</th>
-                    <th>Reference Number</th>
-                    <th>Remarks</th>
-                    <th style={{ textAlign: 'right' }}>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.map((p) => (
-                    <tr key={p._id}>
-                      <td style={{ fontWeight: 'var(--font-medium)' }}>{p.paymentNumber}</td>
-                      <td style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
-                        {p.paymentDate ? new Date(p.paymentDate).toLocaleDateString('en-IN') : '—'}
-                      </td>
-                      <td style={{ textTransform: 'capitalize' }}>
-                        {p.paymentMethod?.replace('_', ' ')}
-                      </td>
-                      <td style={{ color: 'var(--color-text-secondary)' }}>{p.referenceNumber || '—'}</td>
-                      <td style={{ color: 'var(--color-text-secondary)' }}>{p.remarks || '—'}</td>
-                      <td className="amount" style={{ color: 'var(--color-success)', fontWeight: 'var(--font-semibold)' }}>
-                        ₹{p.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr style={{ background: 'var(--color-bg)' }}>
-                    <td colSpan={5} style={{ fontWeight: 'var(--font-semibold)', padding: '10px 12px', borderTop: '2px solid var(--color-border)' }}>
-                      Total Received
-                    </td>
-                    <td className="amount" style={{ borderTop: '2px solid var(--color-border)', fontWeight: 'var(--font-bold)', color: 'var(--color-success)' }}>
-                      ₹{payments.reduce((acc, curr) => acc + (curr.amount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
+
 
       {/* ── Log Payment Drawer ── */}
       <FormDrawer
@@ -578,16 +568,50 @@ const CustomerDetailPage = () => {
 
         <div
           style={{
-            background: 'var(--color-bg)',
-            padding: '12px',
             borderRadius: 'var(--radius-sm)',
             marginBottom: '16px',
-            borderLeft: '4px solid var(--color-primary)',
-            fontSize: 'var(--text-sm)',
+            overflow: 'hidden',
+            border: '1px solid var(--color-border)',
           }}
         >
-          Customer Name: <strong>{customer.customerName}</strong><br />
-          Outstanding Balance: <strong style={{ color: 'var(--color-danger)' }}>₹{outstandingAmt?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+          {/* Header */}
+          <div style={{
+            background: 'var(--color-primary)',
+            color: '#fff',
+            padding: '8px 14px',
+            fontSize: 'var(--text-xs)',
+            fontWeight: '600',
+            textTransform: 'uppercase',
+            letterSpacing: '0.5px',
+          }}>
+            {customer.customerName} — Payment Summary
+          </div>
+          {/* Stats grid */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '1px',
+            background: 'var(--color-border)',
+          }}>
+            <div style={{ background: 'var(--color-surface)', padding: '10px 12px' }}>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: '3px' }}>Total Contract</div>
+              <div style={{ fontWeight: '600', fontSize: 'var(--text-sm)' }}>
+                ₹{(outstanding?.totalInvoiced || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </div>
+            </div>
+            <div style={{ background: 'var(--color-surface)', padding: '10px 12px' }}>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: '3px' }}>Already Received</div>
+              <div style={{ fontWeight: '600', fontSize: 'var(--text-sm)', color: 'var(--color-success)' }}>
+                ₹{(outstanding?.totalPaid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </div>
+            </div>
+            <div style={{ background: 'var(--color-surface)', padding: '10px 12px' }}>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: '3px' }}>Pending Balance</div>
+              <div style={{ fontWeight: '700', fontSize: 'var(--text-sm)', color: outstandingAmt > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
+                ₹{outstandingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="form-row">
@@ -758,6 +782,102 @@ const CustomerDetailPage = () => {
           </div>
         </FormDrawer>
       )}
+
+      {/* ── Printable Billing Document ── */}
+      <div className="printable-bill-doc">
+        {/* Header */}
+        <div className="pb-header">
+          <div>
+            <h2 className="pb-company-name">{customerQuotations[0]?.branchId?.branchName || branches[0]?.branchName || 'GIR Precast'}</h2>
+            <p className="pb-company-info">{customerQuotations[0]?.branchId?.address || branches[0]?.address || 'Industrial Area Phase 2, Delhi, India'}</p>
+            <p className="pb-company-info">Email: {customerQuotations[0]?.branchId?.email || branches[0]?.email || 'billing@girprecast.com'} | Tel: {customerQuotations[0]?.branchId?.mobileNumber || branches[0]?.mobileNumber || '+91 99999 99999'}</p>
+            {(customerQuotations[0]?.branchId?.gstNumber || branches[0]?.gstNumber) && (
+              <p className="pb-company-info"><strong>GSTIN: {customerQuotations[0]?.branchId?.gstNumber || branches[0]?.gstNumber}</strong></p>
+            )}
+          </div>
+          <div className="pb-statement-title">
+            <h1 className="pb-title">Statement of Account</h1>
+            <p className="pb-meta-text"><strong>Date:</strong> {new Date().toLocaleDateString('en-IN')}</p>
+            <p className="pb-meta-text"><strong>Customer ID:</strong> {id.slice(-8).toUpperCase()}</p>
+          </div>
+        </div>
+
+        {/* Client Info */}
+        <div className="pb-bill-to">
+          <h3 className="pb-section-title">Client Billing Details</h3>
+          <p className="pb-client-name">{customer.customerName}</p>
+          <div className="pb-client-info">
+            {customer.personalAddress && <p style={{ margin: '2px 0' }}>{customer.personalAddress}</p>}
+            <p style={{ margin: '2px 0' }}>Mobile: {customer.mobile}</p>
+            {customer.email && <p style={{ margin: '2px 0' }}>Email: {customer.email}</p>}
+            {customer.gstNumber && <p style={{ margin: '2px 0' }}><strong>GSTIN: {customer.gstNumber}</strong></p>}
+          </div>
+        </div>
+
+        {/* Summary Metric Boxes */}
+        <div className="pb-summary-grid">
+          <div className="pb-summary-box">
+            <div className="pb-summary-label">Total Invoiced Amount</div>
+            <div className="pb-summary-value">₹{(ledger?.summary?.totalInvoiced || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+          </div>
+          <div className="pb-summary-box">
+            <div className="pb-summary-label">Total Paid Amount</div>
+            <div className="pb-summary-value pb-summary-value--success">₹{(ledger?.summary?.totalPaid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+          </div>
+          <div className="pb-summary-box">
+            <div className="pb-summary-label">Outstanding Balance</div>
+            <div className={`pb-summary-value ${outstandingAmt > 0 ? 'pb-summary-value--danger' : 'pb-summary-value--success'}`}>
+              ₹{outstandingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+
+        {/* Ledger Transaction History */}
+        <h3 className="pb-section-title" style={{ marginTop: '20px' }}>Ledger Transactions</h3>
+        <table className="pb-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Transaction Description</th>
+              <th>Reference No.</th>
+              <th className="right">Charge (Debit)</th>
+              <th className="right">Payment (Credit)</th>
+              <th className="right">Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {statementTransactions.length === 0 ? (
+              <tr>
+                <td colSpan={6} style={{ textAlign: 'center', padding: '16px' }}>No transactions recorded.</td>
+              </tr>
+            ) : (
+              statementTransactions.map((tx, idx) => (
+                <tr key={idx}>
+                  <td>{tx.date.toLocaleDateString('en-IN')}</td>
+                  <td>{tx.type}</td>
+                  <td>{tx.ref}</td>
+                  <td className="right">{tx.charge > 0 ? `₹${tx.charge.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}</td>
+                  <td className="right">{tx.credit > 0 ? `₹${tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}</td>
+                  <td className="right" style={{ fontWeight: '600' }}>₹{tx.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+
+        {/* Status Stamp */}
+        <div className="pb-status-stamp-container">
+          {outstandingAmt === 0 ? (
+            <div className="pb-status-stamp">Fully Paid &amp; Settled</div>
+          ) : (
+            <div className="pb-status-stamp pb-status-stamp--pending">Balance Pending</div>
+          )}
+        </div>
+
+        <div className="pb-footer-note">
+          Thank you for your business. This statement is computer-generated and requires no physical signature.
+        </div>
+      </div>
     </div>
   );
 };

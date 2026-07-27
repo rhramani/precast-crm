@@ -83,7 +83,7 @@ const FinancialTab = () => {
     exportReportToXLSX('Financial Report', ['Metric', 'Value'], [
       ['Net Operating Earnings', d?.profitability?.netEarnings ?? ''],
       ['Operating Margin (%)', d?.profitability?.marginPercent ?? ''],
-      ['Total Invoiced Sales', d?.revenue?.totalInvoiced ?? ''],
+      ['Total Revenue (Payments Received)', d?.revenue?.totalInvoiced ?? ''],
       ['Total Cash Received', d?.revenue?.totalReceivedCash ?? ''],
       ['Materials Purchase Cost', d?.expenses?.materialsPurchasesCost ?? ''],
       ['Labour Cost', d?.expenses?.labourCost ?? ''],
@@ -97,7 +97,7 @@ const FinancialTab = () => {
 
   const tableData = d
     ? [
-        { metric: 'Total Invoiced Sales', category: 'Revenue', value: `₹${d.revenue?.totalInvoiced?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+        { metric: 'Total Revenue (Payments Received)', category: 'Revenue', value: `₹${d.revenue?.totalInvoiced?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
         { metric: 'Total Cash Received', category: 'Revenue', value: `₹${d.revenue?.totalReceivedCash?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
         { metric: 'Materials Purchase Cost (POs received)', category: 'Expenses', value: `₹${d.expenses?.materialsPurchasesCost?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
         { metric: 'Labour / Wages (Installation crew)', category: 'Expenses', value: `₹${d.expenses?.labourCost?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
@@ -154,7 +154,7 @@ const FinancialTab = () => {
         </div>
         <div className="rpt-hero-divider" />
         <div className="rpt-hero-stat">
-          <span className="rpt-hero-stat__label">Total Invoiced (₹)</span>
+          <span className="rpt-hero-stat__label">Total Revenue (₹)</span>
           <span className="rpt-hero-stat__value">₹{d?.revenue?.totalInvoiced?.toLocaleString('en-IN') ?? '—'}</span>
         </div>
         <div className="rpt-hero-divider" />
@@ -367,7 +367,7 @@ const CustomerTab = () => {
       c.totalPaid ?? '',
       c.outstanding ?? '',
     ]);
-    exportReportToXLSX('Customer Outstanding', ['Customer Name', 'Company', 'Total Invoiced (₹)', 'Total Paid (₹)', 'Outstanding (₹)'], rows);
+    exportReportToXLSX('Customer Outstanding', ['Customer Name', 'Company', 'Contract Value (₹)', 'Total Paid (₹)', 'Outstanding (₹)'], rows);
   };
 
   const customers = custRes?.data?.customers || [];
@@ -385,7 +385,7 @@ const CustomerTab = () => {
     },
     {
       key: 'totalInvoiced',
-      label: 'Total Invoiced (₹)',
+      label: 'Contract Value (₹)',
       render: (val) => <strong>₹{val?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>,
     },
     {
@@ -407,7 +407,7 @@ const CustomerTab = () => {
   return (
     <div className="rpt-tab-content animate-fade-in">
       <div className="rpt-kpi-row">
-        <KpiCard label="Total Invoiced (₹)" value={`₹${totalInvoiced.toLocaleString('en-IN')}`} color="blue" sub="All non-cancelled invoices" />
+        <KpiCard label="Total Contract Value (₹)" value={`₹${totalInvoiced.toLocaleString('en-IN')}`} color="blue" sub="From accepted quotations" />
         <KpiCard label="Total Collected (₹)" value={`₹${totalPaid.toLocaleString('en-IN')}`} color="green" sub="Payments received" />
         <KpiCard label="Total Outstanding (₹)" value={`₹${totalOutstanding.toLocaleString('en-IN')}`} color={totalOutstanding > 0 ? 'red' : 'green'} sub="Accounts receivable balance" />
         <KpiCard label="Overdue Customers" value={overdueCount} color={overdueCount > 0 ? 'orange' : 'green'} sub="With pending balance" />

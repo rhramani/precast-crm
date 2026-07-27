@@ -36,10 +36,16 @@ const patchStatus = async (req, res) => {
   res.json({ success: true, message: `Installation status is now ${req.body.status}`, data: { installation } });
 };
 
+const remove = async (req, res) => {
+  await installationService.deleteInstallation(req.params.id, req.branchFilter);
+  res.json({ success: true, message: 'Installation log deleted successfully' });
+};
+
 module.exports = {
   list,
   create,
   getOne,
   update,
   patchStatus,
+  remove,
 };
