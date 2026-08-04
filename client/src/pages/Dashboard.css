@@ -815,11 +815,14 @@
 
 /* Mobile view adjustments for banner and charts */
 @media (max-width: 768px) {
+  .dashboard-v2 {
+    gap: var(--space-4);
+  }
   .dashboard-v2__welcome-banner {
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-4);
-    padding: var(--space-5) var(--space-6);
+    padding: var(--space-4) var(--space-5);
   }
   .dashboard-v2__welcome-right {
     width: 100%;
@@ -839,8 +842,12 @@
     min-height: 180px;
     height: 200px;
   }
+  .dashboard-v2__table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   .dashboard-v2__table {
-    min-width: 750px;
+    min-width: 600px;
   }
 }
 
@@ -864,7 +871,7 @@
 /* Flex wrap layout adjustments for card lists on narrow mobile devices */
 @media (max-width: 480px) {
   .dashboard-v2__welcome-title {
-    font-size: 1.3rem !important;
+    font-size: 1.25rem !important;
   }
   .dashboard-v2__op-kpis {
     grid-template-columns: 1fr;
@@ -893,5 +900,6 @@
     padding: 6px 14px;
   }
 }
+
 
 

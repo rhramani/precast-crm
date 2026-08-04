@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { NavLink } from 'react-router-dom';
 import { selectSidebarOpen, setSidebarOpen } from '../../store/slices/uiSlice';
@@ -172,6 +172,18 @@ const Sidebar = () => {
       visibleItems.push(item);
     }
   }
+
+  // Handle body scroll lock on mobile screens when sidebar drawer is open
+  useEffect(() => {
+    if (open && window.innerWidth <= 768) {
+      document.body.classList.add('mobile-drawer-open');
+    } else {
+      document.body.classList.remove('mobile-drawer-open');
+    }
+    return () => {
+      document.body.classList.remove('mobile-drawer-open');
+    };
+  }, [open]);
 
   const handleItemClick = () => {
     if (window.innerWidth <= 768) {

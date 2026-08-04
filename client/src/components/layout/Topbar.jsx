@@ -78,7 +78,7 @@ const Topbar = () => {
 
       {/* 2. Main topbar section */}
       <div className="topbar__main">
-        {/* Left main: Hamburger toggle menu & branch switcher */}
+        {/* Left main: Hamburger toggle menu, mobile brand logo & branch switcher */}
         <div className="topbar__main-left">
           <button
             className="topbar__menu-btn"
@@ -87,6 +87,15 @@ const Topbar = () => {
           >
             <Menu size={20} />
           </button>
+
+          {/* Mobile brand header logo (visible on mobile < 768px) */}
+          <div className="topbar__mobile-brand">
+            {logo ? (
+              <img src={logo} alt="Logo" className="topbar__mobile-logo-img" />
+            ) : (
+              <img src={defaultLogo} alt="Logo" className="topbar__mobile-logo-img" />
+            )}
+          </div>
           
           {/* Branch switcher (super admin only) */}
           {role === 'super_admin' && (

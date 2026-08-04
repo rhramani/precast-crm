@@ -161,16 +161,11 @@ const SuppliersPage = () => {
       key: 'supplierName',
       label: 'Supplier Name',
       sortable: true,
-      render: (val, row) => (
+      render: (val) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <AvatarInitials name={val || '?'} />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span>{val}</span>
-            {row.hasPendingPayment && (
-              <span className="badge badge--danger" style={{ fontSize: '10px', marginTop: '2px', display: 'inline-flex', alignItems: 'center', width: 'fit-content' }}>
-                ⚠️ Pending: ₹{row.pendingPayment?.toLocaleString('en-IN')}
-              </span>
-            )}
           </div>
         </div>
       ),
@@ -186,24 +181,6 @@ const SuppliersPage = () => {
         <span style={{ fontWeight: '600' }}>
           ₹{(val ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
         </span>
-      )
-    },
-    {
-      key: 'totalPaid',
-      label: 'Total Paid',
-      render: (val) => (
-        <span style={{ color: 'var(--color-success)', fontWeight: '600' }}>
-          ₹{(val ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-        </span>
-      )
-    },
-    {
-      key: 'pendingPayment',
-      label: 'Pending Payment',
-      render: (val) => (
-        <strong style={{ color: val > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
-          ₹{(val ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-        </strong>
       )
     },
     { key: 'paymentTerms', label: 'Payment Terms' },
@@ -255,7 +232,6 @@ const SuppliersPage = () => {
         onSearch={handleSearch}
         onSort={handleSort}
         isLoading={isLoading}
-        getRowClassName={(row) => row.hasPendingPayment ? 'data-table__row--alert' : ''}
         filters={
           <div className="filter-group">
             <label className="field-label">Status</label>

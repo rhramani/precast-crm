@@ -203,3 +203,31 @@
   background: #2563eb;
   box-shadow: 0 4px 8px rgba(59, 130, 246, 0.25);
 }
+
+@media (max-width: 480px) {
+  .confirm-overlay {
+    padding: var(--space-3);
+  }
+
+  .confirm-dialog {
+    max-width: calc(100vw - 24px);
+  }
+
+  .confirm-dialog__header {
+    padding: 20px 16px 10px 16px;
+  }
+
+  .confirm-dialog__body {
+    padding: 0 16px 16px 16px;
+  }
+
+  .confirm-dialog__actions {
+    padding: 14px 16px 16px 16px;
+    gap: var(--space-2);
+  }
+
+  .confirm-btn {
+    min-height: 42px;
+  }
+}
+

@@ -259,6 +259,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 
 .navigation-tab:hover {
@@ -279,6 +280,16 @@ select {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   margin-bottom: var(--space-4);
+  scrollbar-width: thin;
+}
+
+.table-responsive::-webkit-scrollbar {
+  height: 4px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 2px;
 }
 
 /* ============================================================
@@ -309,7 +320,45 @@ select {
   min-width: 160px;
 }
 
+/* Prevent body scrolling when mobile drawer or modal is open */
+body.mobile-drawer-open {
+  overflow: hidden !important;
+  touch-action: none;
+}
+
 @media (max-width: 768px) {
+  /* Enforce 16px font-size on mobile inputs to prevent iOS Safari auto-zooming */
+  input,
+  select,
+  textarea,
+  .field-input,
+  .field-select,
+  .field-textarea,
+  .PhoneInputInput,
+  .topbar__search-input,
+  .input-field-redesign {
+    font-size: 16px !important;
+  }
+
+  /* Make navigation tabs horizontally scrollable on small viewports */
+  .navigation-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    margin-bottom: var(--space-3);
+    scrollbar-width: none; /* Firefox */
+  }
+
+  .navigation-tabs::-webkit-scrollbar {
+    display: none; /* Chrome/Safari */
+  }
+
+  .navigation-tab {
+    padding: 8px 14px;
+    flex-shrink: 0;
+  }
+
   .page-toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -334,10 +383,10 @@ select {
   .field-select,
   .topbar__branch-switcher,
   .topbar__profile {
-    min-height: 40px;
+    min-height: 42px;
   }
   
-  /* Slightly scale down titles on small screens */
+  /* Scale down section headers slightly on small screens */
   h1, .page-title {
     font-size: 1.35rem !important;
   }
@@ -356,6 +405,7 @@ select {
     gap: 16px !important;
   }
 }
+
 
 
 

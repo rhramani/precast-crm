@@ -939,23 +939,30 @@
 
 /* ── Responsive ──────────────────────────────────────────── */
 @media (max-width: 768px) {
-  .redesign-header        { padding: var(--space-5); }
+  .redesign-layout        { gap: var(--space-4); padding-bottom: var(--space-6); }
+  .redesign-header        { padding: var(--space-5); gap: var(--space-3); }
   .redesign-header__title { font-size: var(--text-lg); }
-  .cost-gradient-banner   { padding: var(--space-6); flex-direction: column; }
+  .cost-gradient-banner   { padding: var(--space-5); flex-direction: column; align-items: flex-start; }
   .cost-gradient-banner__value { font-size: 1.75rem; }
   .quick-actions-panel    { padding: var(--space-5); }
+  .toggle-pill-container  { width: 100%; display: flex; }
+  .toggle-pill-btn        { flex: 1; text-align: center; padding: var(--space-2) var(--space-3); }
 }
 
 @media (max-width: 576px) {
   .redesign-header             { flex-direction: column; align-items: flex-start; }
   .redesign-header__actions    { width: 100%; }
-  .metrics-strip               { grid-template-columns: 1fr 1fr; }
+  .metrics-strip               { grid-template-columns: 1fr 1fr; gap: var(--space-3); }
   .detail-grid                 { grid-template-columns: 1fr; }
   .quick-actions-panel__buttons{ flex-direction: column; }
+  .quick-actions-panel__buttons > .btn-premium { width: 100%; justify-content: center; }
   .costing-overview-grid       { grid-template-columns: 1fr 1fr; }
+  .detail-card__row            { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .detail-card__value          { text-align: left; max-width: 100%; }
 }
 
 @media (max-width: 400px) {
   .metrics-strip         { grid-template-columns: 1fr; }
   .costing-overview-grid { grid-template-columns: 1fr; }
 }
+

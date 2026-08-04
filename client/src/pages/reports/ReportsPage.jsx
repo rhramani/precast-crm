@@ -8,17 +8,24 @@ import {
 } from '../../store/api/reportApi';
 import DataTable from '../../components/ui/DataTable';
 import StatusBadge from '../../components/ui/StatusBadge';
+import DateFilterBar from '../../components/ui/DateFilterBar';
 import { DollarSign, Factory, Package2, Users, Folder, Download } from 'lucide-react';
 import './ReportsPage.css';
 
 // ── XLSX export helper ──────────────────────────────────────────────────
-const exportReportToXLSX = async (sheetName, headers, rows) => {
+const exportReportToXLSX = async (sheetName, headers, rows, filterPeriod = 'all') => {
   const XLSX = await import('xlsx');
-  const wsData = [headers, ...rows];
+  const wsData = [
+    [`Report: ${sheetName}`, `Period: ${filterPeriod.toUpperCase()}`, `Exported: ${new Date().toLocaleString()}`],
+    [],
+    headers,
+    ...rows,
+  ];
   const ws = XLSX.utils.aoa_to_sheet(wsData);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheetName.substring(0, 31));
-  const filename = `${sheetName.toLowerCase().replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
+  const dateStr = new Date().toISOString().split('T')[0];
+  const filename = `${sheetName.toLowerCase().replace(/\s+/g, '_')}_${filterPeriod}_${dateStr}.xlsx`;
   XLSX.writeFile(wb, filename);
 };
 
@@ -75,21 +82,26 @@ const KpiCard = ({ label, value, sub, color = '' }) => (
 // ═══════════════════════════════════════════════════════════════════════
 // TAB 1: FINANCIAL REPORT
 // ═══════════════════════════════════════════════════════════════════════
-const FinancialTab = () => {
-  const { data: finRes, isLoading } = useGetFinancialReportQuery();
+const FinancialTab = ({ queryParams }) => {
+  const { data: finRes, isLoading } = useGetFinancialReportQuery(queryParams);
 
   const handleExport = () => {
     const d = finRes?.data;
-    exportReportToXLSX('Financial Report', ['Metric', 'Value'], [
-      ['Net Operating Earnings', d?.profitability?.netEarnings ?? ''],
-      ['Operating Margin (%)', d?.profitability?.marginPercent ?? ''],
-      ['Total Revenue (Payments Received)', d?.revenue?.totalInvoiced ?? ''],
-      ['Total Cash Received', d?.revenue?.totalReceivedCash ?? ''],
-      ['Materials Purchase Cost', d?.expenses?.materialsPurchasesCost ?? ''],
-      ['Labour Cost', d?.expenses?.labourCost ?? ''],
-      ['Direct Expenses', d?.expenses?.directExpenses ?? ''],
-      ['Total Operating Costs', d?.expenses?.totalOperatingCosts ?? ''],
-    ]);
+    exportReportToXLSX(
+      'Financial Report',
+      ['Metric Name', 'Category', 'Amount (₹)', 'Details'],
+      [
+        ['Total Revenue (Payments Received)', 'Revenue', d?.revenue?.totalInvoiced ?? 0, `${d?.revenue?.paymentsCount || 0} customer payment receipt(s)`],
+        ['Total Cash Received', 'Revenue', d?.revenue?.totalReceivedCash ?? 0, 'Net cash in hand / bank'],
+        ['Materials Purchase Cost', 'Expenses', d?.expenses?.materialsPurchasesCost ?? 0, `${d?.expenses?.poCount || 0} received purchase order(s)`],
+        ['Labour / Wages', 'Expenses', d?.expenses?.labourCost ?? 0, `${d?.expenses?.installationsCount || 0} site installation run(s)`],
+        ['Direct Site Expenses', 'Expenses', d?.expenses?.directExpenses ?? 0, `${d?.expenses?.expenseCount || 0} logged site expense voucher(s)`],
+        ['Total Operating Costs', 'Summary', d?.expenses?.totalOperatingCosts ?? 0, 'Materials + Labour + Direct Expenses'],
+        ['Net Operating Earnings', 'Summary', d?.profitability?.netEarnings ?? 0, 'Total Revenue - Total Operating Costs'],
+        ['Operating Margin (%)', 'Summary', `${d?.profitability?.marginPercent?.toFixed(2) || 0}%`, 'Earnings as % of Total Revenue'],
+      ],
+      queryParams.dateFilter || 'all'
+    );
   };
 
   const d = finRes?.data;
@@ -97,23 +109,23 @@ const FinancialTab = () => {
 
   const tableData = d
     ? [
-        { metric: 'Total Revenue (Payments Received)', category: 'Revenue', value: `₹${d.revenue?.totalInvoiced?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-        { metric: 'Total Cash Received', category: 'Revenue', value: `₹${d.revenue?.totalReceivedCash?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-        { metric: 'Materials Purchase Cost (POs received)', category: 'Expenses', value: `₹${d.expenses?.materialsPurchasesCost?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-        { metric: 'Labour / Wages (Installation crew)', category: 'Expenses', value: `₹${d.expenses?.labourCost?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-        { metric: 'Direct Site Expenses', category: 'Expenses', value: `₹${d.expenses?.directExpenses?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-        { metric: 'Total Operating Costs', category: 'Summary', value: `₹${d.expenses?.totalOperatingCosts?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-        { metric: 'Net Operating Earnings', category: 'Summary', value: `₹${d.profitability?.netEarnings?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-        { metric: 'Operating Margin', category: 'Summary', value: `${d.profitability?.marginPercent?.toFixed(2)}%` },
+        { metric: 'Total Revenue (Payments Received)', category: 'Revenue', amount: d.revenue?.totalInvoiced, details: `${d.revenue?.paymentsCount || 0} payment receipts` },
+        { metric: 'Total Cash Received', category: 'Revenue', amount: d.revenue?.totalReceivedCash, details: 'Verified cash & bank credits' },
+        { metric: 'Materials Purchase Cost (POs received)', category: 'Expenses', amount: d.expenses?.materialsPurchasesCost, details: `${d.expenses?.poCount || 0} PO receipts` },
+        { metric: 'Labour / Wages (Installation crew)', category: 'Expenses', amount: d.expenses?.labourCost, details: `${d.expenses?.installationsCount || 0} installation site runs` },
+        { metric: 'Direct Site Expenses', category: 'Expenses', amount: d.expenses?.directExpenses, details: `${d.expenses?.expenseCount || 0} expense vouchers` },
+        { metric: 'Total Operating Costs', category: 'Summary', amount: d.expenses?.totalOperatingCosts, details: 'Sum of all operating expenses' },
+        { metric: 'Net Operating Earnings', category: 'Summary', amount: d.profitability?.netEarnings, details: 'Revenue minus operating costs' },
+        { metric: 'Operating Margin', category: 'Summary', amount: `${d.profitability?.marginPercent?.toFixed(2)}%`, details: 'Net profit percentage' },
       ]
     : [];
 
   const columns = [
     {
       key: 'metric',
-      label: 'Metric',
+      label: 'Metric Name',
       render: (val, row) => (
-        <span style={{ fontWeight: row.category === 'Summary' ? 700 : 400 }}>{val}</span>
+        <span style={{ fontWeight: row.category === 'Summary' ? 700 : 500 }}>{val}</span>
       ),
     },
     {
@@ -129,13 +141,18 @@ const FinancialTab = () => {
       },
     },
     {
-      key: 'value',
-      label: 'Amount',
+      key: 'amount',
+      label: 'Amount (₹)',
       render: (val, row) => (
         <strong style={{ color: row.category === 'Revenue' ? 'var(--color-success)' : row.category === 'Expenses' ? 'var(--color-danger)' : 'var(--color-text-primary)' }}>
-          {val}
+          {typeof val === 'number' ? `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : val}
         </strong>
       ),
+    },
+    {
+      key: 'details',
+      label: 'Details / References',
+      render: (val) => <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>{val}</span>,
     },
   ];
 
@@ -171,14 +188,14 @@ const FinancialTab = () => {
 
       {/* KPI Row */}
       <div className="rpt-kpi-row">
-        <KpiCard label="Materials Procurement (₹)" value={`₹${(d?.expenses?.materialsPurchasesCost ?? 0).toLocaleString('en-IN')}`} color="orange" sub="Purchase orders received" />
-        <KpiCard label="Labour / Wages (₹)" value={`₹${(d?.expenses?.labourCost ?? 0).toLocaleString('en-IN')}`} color="purple" sub="Installation crew wages" />
-        <KpiCard label="Direct Site Expenses (₹)" value={`₹${(d?.expenses?.directExpenses ?? 0).toLocaleString('en-IN')}`} color="red" sub="Site-level costs" />
+        <KpiCard label="Materials Procurement (₹)" value={`₹${(d?.expenses?.materialsPurchasesCost ?? 0).toLocaleString('en-IN')}`} color="orange" sub={`${d?.expenses?.poCount || 0} received POs`} />
+        <KpiCard label="Labour / Wages (₹)" value={`₹${(d?.expenses?.labourCost ?? 0).toLocaleString('en-IN')}`} color="purple" sub={`${d?.expenses?.installationsCount || 0} site installations`} />
+        <KpiCard label="Direct Site Expenses (₹)" value={`₹${(d?.expenses?.directExpenses ?? 0).toLocaleString('en-IN')}`} color="red" sub={`${d?.expenses?.expenseCount || 0} site expense vouchers`} />
       </div>
 
       {/* Section header with export */}
       <div className="rpt-section-header">
-        <h3 className="rpt-section-title">Financial Breakdown</h3>
+        <h3 className="rpt-section-title">Financial Audit Breakdown</h3>
         <ExportBtn onClick={handleExport} disabled={isLoading || !finRes} />
       </div>
 
@@ -190,7 +207,7 @@ const FinancialTab = () => {
         onPageChange={() => {}}
         onLimitChange={() => {}}
         total={tableData.length}
-        emptyMessage="No financial data available yet."
+        emptyMessage="No financial data available for selected period."
       />
     </div>
   );
@@ -199,63 +216,94 @@ const FinancialTab = () => {
 // ═══════════════════════════════════════════════════════════════════════
 // TAB 2: PRODUCTION REPORT
 // ═══════════════════════════════════════════════════════════════════════
-const ProductionTab = () => {
-  const { data: prodRes, isLoading } = useGetProductionReportQuery();
+const ProductionTab = ({ queryParams }) => {
+  const { data: prodRes, isLoading } = useGetProductionReportQuery(queryParams);
 
   const handleExport = () => {
-    const s = prodRes?.data?.summary;
-    const sb = prodRes?.data?.statusBreakdown || {};
-    const rows = [
-      ['Total Casting Batches', s?.totalOrders ?? ''],
-      ['Planned Casting (Pcs)', s?.totalPlanned ?? ''],
-      ['Actual Produced (Pcs)', s?.totalProduced ?? ''],
-      ['Casting Efficiency (%)', s?.efficiencyPercent ?? ''],
-      ...Object.entries(sb).map(([status, count]) => [`Status: ${status}`, count]),
-    ];
-    exportReportToXLSX('Production Report', ['Metric', 'Value'], rows);
+    const orders = prodRes?.data?.orders || [];
+    const rows = orders.map((o) => [
+      o.orderNumber,
+      o.productCode,
+      o.productName,
+      o.plannedQuantity,
+      o.producedQuantity,
+      o.damagedQuantity,
+      o.status,
+      o.createdAt ? new Date(o.createdAt).toLocaleDateString() : '',
+    ]);
+    exportReportToXLSX(
+      'Production Report',
+      ['Order #', 'Product Code', 'Product Name', 'Planned Qty (pcs)', 'Produced Qty (pcs)', 'Damaged Qty (pcs)', 'Status', 'Order Date'],
+      rows,
+      queryParams.dateFilter || 'all'
+    );
   };
 
   const s = prodRes?.data?.summary;
-  const sb = prodRes?.data?.statusBreakdown || {};
+  const orders = prodRes?.data?.orders || [];
 
-  const statusRows = Object.entries(sb).map(([status, count]) => ({ status, count }));
-
-  const statusColumns = [
+  const columns = [
     {
-      key: 'status',
-      label: 'Casting Stage',
-      render: (val) => <StatusBadge status={val} />,
+      key: 'orderNumber',
+      label: 'Order #',
+      render: (val) => <strong>{val}</strong>,
     },
     {
-      key: 'count',
-      label: 'Order Count',
-      render: (val) => <strong>{val}</strong>,
+      key: 'productCode',
+      label: 'Code',
+      render: (val) => (
+        <code style={{ fontSize: '12px', background: 'var(--color-primary-light)', padding: '2px 6px', borderRadius: '4px' }}>
+          {val}
+        </code>
+      ),
+    },
+    { key: 'productName', label: 'Product Name' },
+    {
+      key: 'plannedQuantity',
+      label: 'Planned Qty',
+      render: (val) => `${val?.toLocaleString()} pcs`,
+    },
+    {
+      key: 'producedQuantity',
+      label: 'Produced Qty',
+      render: (val) => <strong style={{ color: 'var(--color-success)' }}>{val?.toLocaleString()} pcs</strong>,
+    },
+    {
+      key: 'damagedQuantity',
+      label: 'Damaged Qty',
+      render: (val) => <span style={{ color: val > 0 ? 'var(--color-danger)' : 'inherit' }}>{val?.toLocaleString()} pcs</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (val) => <StatusBadge status={val} />,
     },
   ];
 
   return (
     <div className="rpt-tab-content animate-fade-in">
       <div className="rpt-kpi-row">
-        <KpiCard label="Total Casting Batches" value={s?.totalOrders ?? '—'} color="blue" sub="All production orders" />
+        <KpiCard label="Total Casting Batches" value={s?.totalOrders ?? '—'} color="blue" sub="Production orders logged" />
         <KpiCard label="Planned Volume (Pcs)" value={`${(s?.totalPlanned ?? 0).toLocaleString()} pcs`} color="orange" sub="Targeted output" />
-        <KpiCard label="Actual Produced (Pcs)" value={`${(s?.totalProduced ?? 0).toLocaleString()} pcs`} color="green" sub="Real output" />
+        <KpiCard label="Actual Produced (Pcs)" value={`${(s?.totalProduced ?? 0).toLocaleString()} pcs`} color="green" sub="Real produced output" />
+        <KpiCard label="Damaged Volume (Pcs)" value={`${(s?.totalDamaged ?? 0).toLocaleString()} pcs`} color={s?.totalDamaged > 0 ? 'red' : 'green'} sub="Rejections / damage" />
         <KpiCard label="Casting Efficiency" value={`${(s?.efficiencyPercent ?? 0).toFixed(1)}%`} color={parseFloat(s?.efficiencyPercent ?? 0) >= 90 ? 'green' : 'orange'} sub="Produced vs planned" />
       </div>
 
       <div className="rpt-section-header">
-        <h3 className="rpt-section-title">Casting Status Distribution</h3>
+        <h3 className="rpt-section-title">Production Orders List</h3>
         <ExportBtn onClick={handleExport} disabled={isLoading || !prodRes} />
       </div>
 
       <DataTable
-        columns={statusColumns}
-        data={statusRows}
+        columns={columns}
+        data={orders}
         isLoading={isLoading}
-        limit={20}
+        limit={50}
         onPageChange={() => {}}
         onLimitChange={() => {}}
-        total={statusRows.length}
-        emptyMessage="No production data available yet."
+        total={orders.length}
+        emptyMessage="No production orders found for selected period."
       />
     </div>
   );
@@ -264,8 +312,8 @@ const ProductionTab = () => {
 // ═══════════════════════════════════════════════════════════════════════
 // TAB 3: INVENTORY REPORT
 // ═══════════════════════════════════════════════════════════════════════
-const InventoryTab = () => {
-  const { data: invRes, isLoading } = useGetInventoryReportQuery();
+const InventoryTab = ({ queryParams }) => {
+  const { data: invRes, isLoading } = useGetInventoryReportQuery(queryParams);
 
   const handleExport = () => {
     const rm = invRes?.data?.rawMaterials;
@@ -277,21 +325,43 @@ const InventoryTab = () => {
       ['Finished Goods — Unique Designs', fg?.totalItems ?? ''],
       ['Finished Goods — Valuation (₹)', fg?.valuation ?? ''],
     ];
-    const itemRows = (fg?.items || []).map((it) => [it.productName, it.productCode, it.available, it.dispatchReady, it.reserved]);
+    const fgRows = (fg?.items || []).map((it) => [
+      'Finished Product',
+      it.productCode,
+      it.productName,
+      it.available,
+      it.dispatchReady,
+      it.reserved,
+      it.unitCost,
+      it.totalValuation,
+    ]);
+    const rmRows = (rm?.items || []).map((it) => [
+      'Raw Material',
+      it.category,
+      it.materialName,
+      `${it.currentQuantity} ${it.unit}`,
+      '—',
+      '—',
+      it.purchaseRate,
+      it.valuation,
+    ]);
+
     const allRows = [
       ...summaryRows,
       [],
-      ['Product', 'Code', 'Available', 'Dispatch Ready', 'Reserved'],
-      ...itemRows,
+      ['Type', 'Code / Category', 'Item Name', 'Available / Qty', 'Dispatch Ready', 'Reserved', 'Rate / Cost (₹)', 'Total Valuation (₹)'],
+      ...fgRows,
+      ...rmRows,
     ];
-    exportReportToXLSX('Inventory Report', ['Metric / Field', 'Value / Detail'], allRows);
+    exportReportToXLSX('Inventory Report', ['Metric / Field', 'Value / Detail'], allRows, queryParams.dateFilter || 'all');
   };
 
   const rm = invRes?.data?.rawMaterials;
   const fg = invRes?.data?.finishedGoods;
   const fgItems = fg?.items || [];
+  const rmItems = rm?.items || [];
 
-  const columns = [
+  const fgColumns = [
     {
       key: 'productCode',
       label: 'Code',
@@ -317,6 +387,54 @@ const InventoryTab = () => {
       label: 'Reserved Stock',
       render: (val) => `${val} pcs`,
     },
+    {
+      key: 'unitCost',
+      label: 'Unit Cost (BOM)',
+      render: (val) => `₹${val?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+    },
+    {
+      key: 'totalValuation',
+      label: 'Stock Valuation (₹)',
+      render: (val) => <strong>₹{val?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>,
+    },
+  ];
+
+  const rmColumns = [
+    { key: 'materialName', label: 'Material Name' },
+    {
+      key: 'category',
+      label: 'Category',
+      render: (val) => (
+        <code style={{ fontSize: '12px', background: 'var(--color-primary-light)', padding: '2px 6px', borderRadius: '4px' }}>
+          {val}
+        </code>
+      ),
+    },
+    {
+      key: 'currentQuantity',
+      label: 'Current Stock',
+      render: (val, row) => <strong>{val} {row.unit}</strong>,
+    },
+    {
+      key: 'minQuantity',
+      label: 'Min Level',
+      render: (val, row) => `${val} ${row.unit}`,
+    },
+    {
+      key: 'purchaseRate',
+      label: 'Purchase Rate',
+      render: (val) => `₹${val?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+    },
+    {
+      key: 'valuation',
+      label: 'Total Valuation',
+      render: (val) => <strong style={{ color: 'var(--color-success)' }}>₹{val?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>,
+    },
+    {
+      key: 'isLowStock',
+      label: 'Status',
+      render: (val) => (val ? <StatusBadge status="out_of_stock" /> : <StatusBadge status="in_stock" />),
+    },
   ];
 
   return (
@@ -340,14 +458,29 @@ const InventoryTab = () => {
       </div>
 
       <DataTable
-        columns={columns}
+        columns={fgColumns}
         data={fgItems}
         isLoading={isLoading}
-        limit={100}
+        limit={50}
         onPageChange={() => {}}
         onLimitChange={() => {}}
         total={fgItems.length}
-        emptyMessage="No finished goods records found. Complete a production order to populate stock."
+        emptyMessage="No finished goods records found."
+      />
+
+      <div className="rpt-section-header" style={{ marginTop: '32px' }}>
+        <h3 className="rpt-section-title">Raw Materials Stock Ledger</h3>
+      </div>
+
+      <DataTable
+        columns={rmColumns}
+        data={rmItems}
+        isLoading={isLoading}
+        limit={50}
+        onPageChange={() => {}}
+        onLimitChange={() => {}}
+        total={rmItems.length}
+        emptyMessage="No raw material items recorded."
       />
     </div>
   );
@@ -356,18 +489,27 @@ const InventoryTab = () => {
 // ═══════════════════════════════════════════════════════════════════════
 // TAB 4: CUSTOMER OUTSTANDING
 // ═══════════════════════════════════════════════════════════════════════
-const CustomerTab = () => {
-  const { data: custRes, isLoading } = useGetCustomerReportQuery();
+const CustomerTab = ({ queryParams }) => {
+  const { data: custRes, isLoading } = useGetCustomerReportQuery(queryParams);
 
   const handleExport = () => {
     const rows = (custRes?.data?.customers || []).map((c) => [
       c.customerName,
       c.companyName || '',
-      c.totalInvoiced ?? '',
-      c.totalPaid ?? '',
-      c.outstanding ?? '',
+      c.mobile || '',
+      c.email || '',
+      c.gstNumber || '',
+      c.totalInvoiced ?? 0,
+      c.totalPaid ?? 0,
+      c.outstanding ?? 0,
+      c.status || 'active',
     ]);
-    exportReportToXLSX('Customer Outstanding', ['Customer Name', 'Company', 'Contract Value (₹)', 'Total Paid (₹)', 'Outstanding (₹)'], rows);
+    exportReportToXLSX(
+      'Customer Outstanding',
+      ['Customer Name', 'Company', 'Mobile', 'Email', 'GST Number', 'Contract Value (₹)', 'Total Paid (₹)', 'Outstanding Balance (₹)', 'Account Status'],
+      rows,
+      queryParams.dateFilter || 'all'
+    );
   };
 
   const customers = custRes?.data?.customers || [];
@@ -377,11 +519,21 @@ const CustomerTab = () => {
   const overdueCount = customers.filter((c) => c.outstanding > 0).length;
 
   const columns = [
-    { key: 'customerName', label: 'Customer Name' },
+    { key: 'customerName', label: 'Customer Name', render: (val) => <strong>{val}</strong> },
     {
       key: 'companyName',
       label: 'Company',
       render: (val) => val || <span style={{ color: 'var(--color-text-secondary)' }}>—</span>,
+    },
+    { key: 'mobile', label: 'Mobile / Contact' },
+    {
+      key: 'gstNumber',
+      label: 'GST #',
+      render: (val) => val ? (
+        <code style={{ fontSize: '11px', background: 'var(--color-bg-subtle)', padding: '2px 6px', borderRadius: '4px' }}>
+          {val}
+        </code>
+      ) : <span style={{ color: 'var(--color-text-secondary)' }}>—</span>,
     },
     {
       key: 'totalInvoiced',
@@ -426,7 +578,7 @@ const CustomerTab = () => {
         onPageChange={() => {}}
         onLimitChange={() => {}}
         total={customers.length}
-        emptyMessage="No sales history recorded yet."
+        emptyMessage="No sales history recorded for selected period."
       />
     </div>
   );
@@ -435,18 +587,24 @@ const CustomerTab = () => {
 // ═══════════════════════════════════════════════════════════════════════
 // TAB 5: PROJECT ANALYTICS
 // ═══════════════════════════════════════════════════════════════════════
-const ProjectsTab = () => {
-  const { data: projRes, isLoading } = useGetProjectReportQuery();
+const ProjectsTab = ({ queryParams }) => {
+  const { data: projRes, isLoading } = useGetProjectReportQuery(queryParams);
 
   const handleExport = () => {
     const rows = (projRes?.data?.projects || []).map((p) => [
       p.projectName,
       p.customerName,
+      p.status || 'planned',
       p.sitesCount,
-      p.valuation ?? '',
-      `P:${p.sitesBreakdown?.planned || 0} IP:${p.sitesBreakdown?.in_progress || 0} C:${p.sitesBreakdown?.completed || 0}`,
+      p.valuation ?? 0,
+      `Planned: ${p.sitesBreakdown?.planned || 0} | In Progress: ${p.sitesBreakdown?.in_progress || 0} | Completed: ${p.sitesBreakdown?.completed || 0}`,
     ]);
-    exportReportToXLSX('Project Analytics', ['Project Name', 'Client', 'Sites', 'Valuation (₹)', 'Status Breakdown'], rows);
+    exportReportToXLSX(
+      'Project Analytics',
+      ['Project Name', 'Client', 'Project Status', 'Sites Count', 'Valuation (₹)', 'Sites Breakdown'],
+      rows,
+      queryParams.dateFilter || 'all'
+    );
   };
 
   const projects = projRes?.data?.projects || [];
@@ -455,11 +613,16 @@ const ProjectsTab = () => {
   const totalSites = projects.reduce((sum, p) => sum + (p.sitesCount || 0), 0);
 
   const columns = [
-    { key: 'projectName', label: 'Project Name' },
+    { key: 'projectName', label: 'Project Name', render: (val) => <strong>{val}</strong> },
     {
       key: 'customerName',
       label: 'Client',
       render: (val) => val || <span style={{ color: 'var(--color-text-secondary)' }}>—</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (val) => <StatusBadge status={val} />,
     },
     {
       key: 'sitesCount',
@@ -482,7 +645,7 @@ const ProjectsTab = () => {
     },
     {
       key: 'sitesBreakdown',
-      label: 'Sites Breakdown',
+      label: 'Sites Progress Breakdown',
       render: (val) => (
         <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
           P: {val?.planned || 0} &nbsp;|&nbsp; IP: {val?.in_progress || 0} &nbsp;|&nbsp; C: {val?.completed || 0}
@@ -512,7 +675,7 @@ const ProjectsTab = () => {
       )}
 
       <div className="rpt-section-header">
-        <h3 className="rpt-section-title">Projects Portfolio</h3>
+        <h3 className="rpt-section-title">Projects Portfolio List</h3>
         <ExportBtn onClick={handleExport} disabled={isLoading || !projRes} />
       </div>
 
@@ -524,7 +687,7 @@ const ProjectsTab = () => {
         onPageChange={() => {}}
         onLimitChange={() => {}}
         total={projects.length}
-        emptyMessage="No active projects found."
+        emptyMessage="No active projects found for selected period."
       />
     </div>
   );
@@ -535,6 +698,14 @@ const ProjectsTab = () => {
 // ═══════════════════════════════════════════════════════════════════════
 const ReportsPage = () => {
   const [activeTab, setActiveTab] = useState('financial');
+  const [dateFilter, setDateFilter] = useState('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
+  const queryParams = {
+    dateFilter,
+    ...(dateFilter === 'custom' && startDate && endDate ? { startDate, endDate } : {}),
+  };
 
   return (
     <div className="reports-page">
@@ -545,6 +716,16 @@ const ReportsPage = () => {
           <p className="rpt-subtitle">Real-time aggregates across operations, materials, accounts receivable, and cash margins</p>
         </div>
       </div>
+
+      {/* Date Range Filter Bar */}
+      <DateFilterBar
+        dateFilter={dateFilter}
+        startDate={startDate}
+        endDate={endDate}
+        onFilterChange={setDateFilter}
+        onStartDateChange={setStartDate}
+        onEndDateChange={setEndDate}
+      />
 
       {/* Tab Bar */}
       <div className="rpt-tabs">
@@ -562,11 +743,11 @@ const ReportsPage = () => {
 
       {/* Tab Content */}
       <div className="rpt-content">
-        {activeTab === 'financial'  && <FinancialTab />}
-        {activeTab === 'production' && <ProductionTab />}
-        {activeTab === 'inventory'  && <InventoryTab />}
-        {activeTab === 'customer'   && <CustomerTab />}
-        {activeTab === 'projects'   && <ProjectsTab />}
+        {activeTab === 'financial'  && <FinancialTab queryParams={queryParams} />}
+        {activeTab === 'production' && <ProductionTab queryParams={queryParams} />}
+        {activeTab === 'inventory'  && <InventoryTab queryParams={queryParams} />}
+        {activeTab === 'customer'   && <CustomerTab queryParams={queryParams} />}
+        {activeTab === 'projects'   && <ProjectsTab queryParams={queryParams} />}
       </div>
     </div>
   );

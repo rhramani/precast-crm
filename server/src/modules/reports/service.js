@@ -54,15 +54,31 @@ const getProductionReport = async (branchFilter, dateFilter, customStart, custom
     query.createdAt = endDate ? { $gte: startDate, $lte: endDate } : { $gte: startDate };
   }
 
-  const orders = await ProductionOrder.find(query);
+  const orders = await ProductionOrder.find(query)
+    .populate('productId', 'productName productCode')
+    .sort({ createdAt: -1 });
 
   const totalOrders = orders.length;
-  const totalPlanned = orders.reduce((sum, o) => sum + o.plannedQuantity, 0);
-  const totalProduced = orders.reduce((sum, o) => sum + o.producedQuantity, 0);
+  const totalPlanned = orders.reduce((sum, o) => sum + (o.plannedQuantity || 0), 0);
+  const totalProduced = orders.reduce((sum, o) => sum + (o.producedQuantity || 0), 0);
+  const totalDamaged = orders.reduce((sum, o) => sum + (o.damagedQuantity || 0), 0);
 
   const statusCounts = { draft: 0, pending: 0, in_production: 0, completed: 0, cancelled: 0 };
-  orders.forEach((o) => {
+  const orderList = orders.map((o) => {
     statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
+    return {
+      _id: o._id,
+      orderNumber: o.orderNumber,
+      productName: o.productId?.productName || 'Precast Element',
+      productCode: o.productId?.productCode || '—',
+      plannedQuantity: o.plannedQuantity || 0,
+      producedQuantity: o.producedQuantity || 0,
+      damagedQuantity: o.damagedQuantity || 0,
+      status: o.status,
+      startDate: o.startDate,
+      completedDate: o.completedDate,
+      createdAt: o.createdAt,
+    };
   });
 
   const efficiency = totalPlanned > 0 ? (totalProduced / totalPlanned) * 100 : 0;
@@ -72,8 +88,10 @@ const getProductionReport = async (branchFilter, dateFilter, customStart, custom
       totalOrders,
       totalPlanned,
       totalProduced,
+      totalDamaged,
       efficiencyPercent: efficiency,
     },
+    orders: orderList,
     statusBreakdown: statusCounts,
   };
 };
@@ -86,11 +104,22 @@ const getInventoryReport = async (branchFilter) => {
   let rawStockValue = 0;
   let lowStockAlerts = 0;
 
-  materials.forEach((m) => {
-    rawStockValue += (m.currentQuantity * (m.purchaseRate || 0));
-    if (m.currentQuantity <= 0) {
-      lowStockAlerts += 1;
-    }
+  const rawMaterialsList = materials.map((m) => {
+    const valuation = (m.currentQuantity || 0) * (m.purchaseRate || 0);
+    rawStockValue += valuation;
+    const isLow = (m.currentQuantity || 0) <= (m.minQuantity || 0);
+    if (isLow) lowStockAlerts += 1;
+    return {
+      _id: m._id,
+      materialName: m.materialName,
+      category: m.category || 'General',
+      unit: m.unit || 'pcs',
+      currentQuantity: m.currentQuantity || 0,
+      minQuantity: m.minQuantity || 0,
+      purchaseRate: m.purchaseRate || 0,
+      valuation,
+      isLowStock: isLow,
+    };
   });
 
   // Dynamically calculate finished goods valuation based on active BOMs
@@ -101,31 +130,34 @@ const getInventoryReport = async (branchFilter) => {
     bomCostMap[bom.productId.toString()] = bom.calculatedCost || 0;
   });
 
-  const finishedStockValue = finishedGoods.reduce((sum, fg) => {
+  let finishedStockValue = 0;
+  const finishedGoodsItems = finishedGoods.map((fg) => {
     const rate = fg.productId ? (bomCostMap[fg.productId._id.toString()] || 0) : 0;
-    return sum + (fg.availableStock * rate);
-  }, 0);
+    const valuation = (fg.availableStock || 0) * rate;
+    finishedStockValue += valuation;
+    return {
+      _id: fg._id,
+      productName: fg.productId?.productName || 'Product',
+      productCode: fg.productId?.productCode || '',
+      available: fg.availableStock || 0,
+      dispatchReady: fg.dispatchReadyStock || 0,
+      reserved: fg.reservedStock || 0,
+      unitCost: rate,
+      totalValuation: valuation,
+    };
+  });
 
   return {
     rawMaterials: {
       totalItems: materials.length,
       valuation: rawStockValue,
       lowStockAlerts,
+      items: rawMaterialsList,
     },
     finishedGoods: {
       totalItems: finishedGoods.length,
       valuation: finishedStockValue,
-      items: finishedGoods.map((fg) => {
-        const rate = fg.productId ? (bomCostMap[fg.productId._id.toString()] || 0) : 0;
-        return {
-          productName: fg.productId?.productName || 'Product',
-          productCode: fg.productId?.productCode || '',
-          available: fg.availableStock,
-          dispatchReady: fg.dispatchReadyStock,
-          reserved: fg.reservedStock,
-          unitCost: rate,
-        };
-      }),
+      items: finishedGoodsItems,
     },
   };
 };
@@ -160,10 +192,16 @@ const getCustomerReport = async (branchFilter, dateFilter, customStart, customEn
       result.push({
         customerId: c._id,
         customerName: c.customerName,
-        companyName: c.companyName,
+        companyName: c.companyName || '',
+        contactPerson: c.contactPerson || '',
+        mobile: c.mobile || '',
+        email: c.email || '',
+        gstNumber: c.gstNumber || '',
+        creditLimit: c.creditLimit || 0,
         totalInvoiced: totalContractValue,
         totalPaid,
         outstanding,
+        status: c.status || 'active',
       });
     }
   }
@@ -206,6 +244,7 @@ const getProjectReport = async (branchFilter, dateFilter, customStart, customEnd
       projectId: p._id,
       projectName: p.projectName,
       customerName: p.customerId?.customerName || '—',
+      status: p.status || 'planned',
       sitesCount: sites.length,
       valuation: projectValuation,
       sitesBreakdown: siteStatus,
@@ -264,11 +303,15 @@ const getFinancialReport = async (branchFilter, dateFilter, customStart, customE
     revenue: {
       totalInvoiced: totalReceivedCash,
       totalReceivedCash,
+      paymentsCount: payments.length,
     },
     expenses: {
       materialsPurchasesCost,
+      poCount: receivedPOs.length,
       directExpenses,
+      expenseCount: expenses.length,
       labourCost,
+      installationsCount: installations.length,
       totalOperatingCosts,
     },
     profitability: {

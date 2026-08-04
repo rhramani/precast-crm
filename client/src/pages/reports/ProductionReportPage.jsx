@@ -1,13 +1,20 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGetProductionReportQuery } from '../../store/api/reportApi';
+import DateFilterBar from '../../components/ui/DateFilterBar';
 
 const ProductionReportPage = () => {
   const navigate = useNavigate();
-  const { data: prodRes, isLoading } = useGetProductionReportQuery();
+  const [dateFilter, setDateFilter] = useState('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
-  if (isLoading) {
-    return <div style={{ padding: '24px', textAlign: 'center' }}>Loading production statistics...</div>;
-  }
+  const queryParams = {
+    dateFilter,
+    ...(dateFilter === 'custom' && startDate && endDate ? { startDate, endDate } : {}),
+  };
+
+  const { data: prodRes, isLoading } = useGetProductionReportQuery(queryParams);
 
   const summary = prodRes?.data?.summary;
   const statusBreakdown = prodRes?.data?.statusBreakdown || {};
@@ -33,53 +40,67 @@ const ProductionReportPage = () => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
-        {/* Summary Card */}
-        <div className="card" style={{ background: 'var(--color-surface)', padding: '24px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-          <h3 style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '8px', marginBottom: '16px', margin: 0 }}>
-            📊 Performance Metrics
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--color-text-secondary)' }}>Total Casting Batches:</span>
-              <strong>{summary?.totalOrders || 0}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--color-text-secondary)' }}>Planned Casting:</span>
-              <strong>{summary?.totalPlanned?.toLocaleString() || 0} pcs</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--color-text-secondary)' }}>Actual Produced:</span>
-              <strong>{summary?.totalProduced?.toLocaleString() || 0} pcs</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--color-border)', paddingTop: '10px' }}>
-              <span style={{ color: 'var(--color-text-primary)', fontWeight: 'bold' }}>Casting Efficiency:</span>
-              <strong style={{ color: 'var(--color-primary)' }}>{summary?.efficiencyPercent?.toFixed(1) || 0}%</strong>
-            </div>
-          </div>
-        </div>
+      {/* Date Filter Bar */}
+      <DateFilterBar
+        dateFilter={dateFilter}
+        startDate={startDate}
+        endDate={endDate}
+        onFilterChange={setDateFilter}
+        onStartDateChange={setStartDate}
+        onEndDateChange={setEndDate}
+      />
 
-        {/* Status Distribution */}
-        <div className="card" style={{ background: 'var(--color-surface)', padding: '24px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-          <h3 style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '8px', marginBottom: '16px', margin: 0 }}>
-            ⚙️ Casting Status Distribution
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
-            {Object.keys(statusBreakdown).length === 0 ? (
-              <div style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>No orders logged.</div>
-            ) : (
-              Object.keys(statusBreakdown).map((status) => (
-                <div key={status} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ textTransform: 'capitalize', color: 'var(--color-text-secondary)' }}>
-                    {status.replace('_', ' ')}
-                  </span>
-                  <strong>{statusBreakdown[status]}</strong>
-                </div>
-              ))
-            )}
+      {isLoading ? (
+        <div style={{ padding: '24px', textAlign: 'center' }}>Loading production statistics...</div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
+          {/* Summary Card */}
+          <div className="card" style={{ background: 'var(--color-surface)', padding: '24px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
+            <h3 style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '8px', marginBottom: '16px', margin: 0 }}>
+              📊 Performance Metrics
+            </h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-secondary)' }}>Total Casting Batches:</span>
+                <strong>{summary?.totalOrders || 0}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-secondary)' }}>Planned Casting:</span>
+                <strong>{summary?.totalPlanned?.toLocaleString() || 0} pcs</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-secondary)' }}>Actual Produced:</span>
+                <strong>{summary?.totalProduced?.toLocaleString() || 0} pcs</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--color-border)', paddingTop: '10px' }}>
+                <span style={{ color: 'var(--color-text-primary)', fontWeight: 'bold' }}>Casting Efficiency:</span>
+                <strong style={{ color: 'var(--color-primary)' }}>{summary?.efficiencyPercent?.toFixed(1) || 0}%</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Status Distribution */}
+          <div className="card" style={{ background: 'var(--color-surface)', padding: '24px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
+            <h3 style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '8px', marginBottom: '16px', margin: 0 }}>
+              ⚙️ Casting Status Distribution
+            </h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
+              {Object.keys(statusBreakdown).length === 0 ? (
+                <div style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>No orders logged for selected period.</div>
+              ) : (
+                Object.keys(statusBreakdown).map((status) => (
+                  <div key={status} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ textTransform: 'capitalize', color: 'var(--color-text-secondary)' }}>
+                      {status.replace('_', ' ')}
+                    </span>
+                    <strong>{statusBreakdown[status]}</strong>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
