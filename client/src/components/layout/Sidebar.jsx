@@ -141,6 +141,18 @@ const Sidebar = () => {
   const systemSettings = settingsRes?.data;
   const logo = systemSettings?.logo || '';
 
+  // Handle body scroll lock on mobile screens when sidebar drawer is open
+  useEffect(() => {
+    if (open && window.innerWidth <= 768) {
+      document.body.classList.add('mobile-drawer-open');
+    } else {
+      document.body.classList.remove('mobile-drawer-open');
+    }
+    return () => {
+      document.body.classList.remove('mobile-drawer-open');
+    };
+  }, [open]);
+
   // Prevent flashing default tabs during rehydration
   if (!role) {
     return (
@@ -172,18 +184,6 @@ const Sidebar = () => {
       visibleItems.push(item);
     }
   }
-
-  // Handle body scroll lock on mobile screens when sidebar drawer is open
-  useEffect(() => {
-    if (open && window.innerWidth <= 768) {
-      document.body.classList.add('mobile-drawer-open');
-    } else {
-      document.body.classList.remove('mobile-drawer-open');
-    }
-    return () => {
-      document.body.classList.remove('mobile-drawer-open');
-    };
-  }, [open]);
 
   const handleItemClick = () => {
     if (window.innerWidth <= 768) {
