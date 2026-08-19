@@ -1,11 +1,18 @@
 const { Server } = require('socket.io');
+const { isOriginAllowed } = require('./cors');
 
 let io = null;
 
 const initSocket = (server) => {
   io = new Server(server, {
     cors: {
-      origin: [process.env.CLIENT_URL || 'http://localhost:5173', 'http://localhost:5174'],
+      origin: (origin, callback) => {
+        if (isOriginAllowed(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error(`Socket CORS blocked for origin: ${origin}`));
+        }
+      },
       methods: ['GET', 'POST'],
       credentials: true,
     },

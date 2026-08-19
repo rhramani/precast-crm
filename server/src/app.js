@@ -35,18 +35,20 @@ const equipmentRoutes = require('./modules/equipment/routes');
 const auditLogRoutes = require('./modules/auditLogs/routes');
 const wallTemplateRoutes = require('./modules/wallTemplates/routes');
 
+const { corsOptions } = require('./config/cors');
+
 const app = express();
 
 // ──────────────────────────────────────────────
 // Security & parsing middlewares
 // ──────────────────────────────────────────────
-app.use(helmet());
 app.use(
-  cors({
-    origin: [process.env.CLIENT_URL || 'http://localhost:5173', 'http://localhost:5174'],
-    credentials: true,
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 );
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
