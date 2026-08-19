@@ -48,7 +48,7 @@ app.use(
   })
 );
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
+app.options(['http://localhost:5050', 'https://app.girprecast.com'], cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
