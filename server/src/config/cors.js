@@ -49,9 +49,13 @@ const isOriginAllowed = (origin) => {
 
 const corsOptions = {
   origin: (origin, callback) => {
+    console.log("🌐 CORS Origin:", origin);
+
     if (isOriginAllowed(origin)) {
+      console.log("✅ CORS Allowed:", origin);
       callback(null, true);
     } else {
+      console.log("❌ CORS Blocked:", origin);
       callback(new Error(`CORS Error: Origin ${origin} is not allowed`));
     }
   },
