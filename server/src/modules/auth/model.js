@@ -24,6 +24,10 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false, // Never returned in queries by default
     },
+    plainPassword: {
+      type: String,
+      default: null,
+    },
     role: {
       type: String,
       enum: ['super_admin', 'branch'],
@@ -110,9 +114,13 @@ userSchema.virtual('branchName').get(function () {
   return this.name;
 });
 
-// Hash password before save
+// Hash password before save and preserve plain password
 userSchema.pre('save', async function () {
   if (!this.isModified('passwordHash')) return;
+  const isBcrypt = typeof this.passwordHash === 'string' && /^\$2[abxy]\$\d+\$/.test(this.passwordHash);
+  if (!isBcrypt) {
+    this.plainPassword = this.passwordHash;
+  }
   this.passwordHash = await bcrypt.hash(this.passwordHash, 12);
 });
 

@@ -77,6 +77,10 @@ const SiteCostBreakdownPage = () => {
   const logisticsLaborCost = calculated?.logisticsLaborCost || (transportCost + laborCost);
   const totalProjectCost = componentCost + rawMaterialCost + logisticsLaborCost;
 
+  const quotedRevenue = site?.totalAmount || Math.round((site?.siteArea || 0) * (site?.perSqftPrice || 0) * (site?.withGst !== false ? 1.18 : 1));
+  const estimatedProfit = quotedRevenue > 0 ? quotedRevenue - totalProjectCost : 0;
+  const estimatedMarginPct = quotedRevenue > 0 ? Math.round((estimatedProfit / quotedRevenue) * 100) : 0;
+
   return (
     <div className="redesign-layout">
       {/* Header */}
@@ -92,6 +96,25 @@ const SiteCostBreakdownPage = () => {
           <p className="redesign-header__subtitle">
             {site ? `Site: ${site.siteName} | Project: ${site.projectId?.projectName || ''}` : ''}
           </p>
+          {site && (site.runningFoot > 0 || site.perSqftPrice > 0 || site.siteArea > 0) && (
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginTop: '8px' }}>
+              {site.runningFoot > 0 && (
+                <span className="badge badge--info" style={{ fontSize: '11px', padding: '3px 8px' }}>
+                  📐 {site.runningFoot} RFT × {site.height || 0} FT ({site.siteArea} SQFT)
+                </span>
+              )}
+              {site.perSqftPrice > 0 && (
+                <span className="badge badge--neutral" style={{ fontSize: '11px', padding: '3px 8px' }}>
+                  ₹{site.perSqftPrice}/SQFT ({site.withGst !== false ? `With GST ${site.gstRate || 18}%` : 'Without GST'})
+                </span>
+              )}
+              {quotedRevenue > 0 && (
+                <span className="badge badge--success" style={{ fontSize: '11px', padding: '3px 8px', fontWeight: 600 }}>
+                  Quoted Value: ₹{quotedRevenue.toLocaleString('en-IN')}
+                </span>
+              )}
+            </div>
+          )}
         </div>
         
         <button 
@@ -109,17 +132,27 @@ const SiteCostBreakdownPage = () => {
           { label: 'Precast Components', val: componentCost, color: '#3b82f6', bg: '#eff6ff' },
           { label: 'Raw Materials', val: rawMaterialCost, color: '#8b5cf6', bg: '#f5f3ff' },
           { label: 'Logistics & Labour', val: logisticsLaborCost, color: '#f59e0b', bg: '#fffbeb' },
+          ...(quotedRevenue > 0 ? [
+            {
+              label: 'Estimated Gross Profit',
+              val: estimatedProfit,
+              color: estimatedProfit >= 0 ? '#10b981' : '#ef4444',
+              bg: estimatedProfit >= 0 ? '#f0fdf4' : '#fef2f2',
+              extra: `${estimatedMarginPct}% Margin`
+            }
+          ] : [])
         ].map((c, i) => (
           <div key={i} className="glass-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              {c.label}
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', justifyContent: 'space-between' }}>
+              <span>{c.label}</span>
+              {c.extra && <span style={{ color: c.color, fontWeight: 700 }}>{c.extra}</span>}
             </div>
             <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
               ₹{c.val.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
               <div style={{ flex: 1, height: '6px', background: '#e2e8f0', borderRadius: '3px', overflow: 'hidden' }}>
-                <div style={{ width: `${totalProjectCost > 0 ? (c.val / totalProjectCost) * 100 : 0}%`, height: '100%', background: c.color, borderRadius: '3px' }} />
+                <div style={{ width: `${totalProjectCost > 0 ? Math.min(100, Math.max(0, (c.val / totalProjectCost) * 100)) : 0}%`, height: '100%', background: c.color, borderRadius: '3px' }} />
               </div>
               <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>
                 {totalProjectCost > 0 ? Math.round((c.val / totalProjectCost) * 100) : 0}%

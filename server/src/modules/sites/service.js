@@ -3,6 +3,36 @@ const Project = require('../projects/model');
 const SiteCalculation = require('./calculationModel');
 const WallCategoryTemplate = require('../wallTemplates/model');
 
+const computeSiteDimensionsAndFinancials = (data, existing = {}) => {
+  const runningFoot = data.runningFoot !== undefined ? Number(data.runningFoot) : (existing.runningFoot || 0);
+  const height = data.height !== undefined ? Number(data.height) : (existing.height || 0);
+
+  let siteArea = data.siteArea !== undefined ? Number(data.siteArea) : (existing.siteArea || 0);
+  if (runningFoot > 0 && height > 0 && (data.siteArea === undefined || Number(data.siteArea) === 0 || data.runningFoot !== undefined || data.height !== undefined)) {
+    siteArea = Math.round((runningFoot * height) * 100) / 100;
+  }
+
+  const perSqftPrice = data.perSqftPrice !== undefined ? Number(data.perSqftPrice) : (existing.perSqftPrice || 0);
+  const withGst = data.withGst !== undefined ? Boolean(data.withGst) : (existing.withGst !== undefined ? existing.withGst : true);
+  const gstRate = data.gstRate !== undefined ? Number(data.gstRate) : (existing.gstRate || 18);
+
+  const baseAmount = Math.round((siteArea * perSqftPrice) * 100) / 100;
+  const gstAmount = withGst ? Math.round((baseAmount * (gstRate / 100)) * 100) / 100 : 0;
+  const totalAmount = Math.round((baseAmount + gstAmount) * 100) / 100;
+
+  return {
+    ...data,
+    runningFoot,
+    height,
+    siteArea,
+    perSqftPrice,
+    withGst,
+    gstRate,
+    gstAmount,
+    totalAmount,
+  };
+};
+
 // 1. Create Site
 const createSite = async (branchId, data) => {
   const project = await Project.findById(data.projectId);
@@ -12,8 +42,10 @@ const createSite = async (branchId, data) => {
     throw err;
   }
 
+  const computedData = computeSiteDimensionsAndFinancials(data);
+
   const site = await Site.create({
-    ...data,
+    ...computedData,
     branchId,
   });
 
@@ -22,12 +54,16 @@ const createSite = async (branchId, data) => {
 
 // 2. Update Site
 const updateSite = async (id, branchFilter, data) => {
-  const site = await Site.findOneAndUpdate({ _id: id, ...branchFilter }, data, { new: true, runValidators: true });
-  if (!site) {
+  const existing = await Site.findOne({ _id: id, ...branchFilter });
+  if (!existing) {
     const err = new Error('Site not found');
     err.statusCode = 404;
     throw err;
   }
+
+  const computedData = computeSiteDimensionsAndFinancials(data, existing);
+
+  const site = await Site.findOneAndUpdate({ _id: id, ...branchFilter }, computedData, { new: true, runValidators: true });
   return site;
 };
 

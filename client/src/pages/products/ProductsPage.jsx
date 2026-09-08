@@ -168,10 +168,14 @@ const ProductsPage = () => {
     }
 
     try {
+      const payload = { ...form };
+      if (!payload.productCode?.trim()) {
+        delete payload.productCode;
+      }
       if (selectedProduct) {
-        await updateProduct({ id: selectedProduct._id, ...form }).unwrap();
+        await updateProduct({ id: selectedProduct._id, ...payload }).unwrap();
       } else {
-        await createProduct(form).unwrap();
+        await createProduct(payload).unwrap();
       }
       setDrawerOpen(false);
     } catch (err) {

@@ -44,6 +44,10 @@ const branchSchema = new mongoose.Schema(
       required: true,
       select: false,
     },
+    plainPassword: {
+      type: String,
+      default: null,
+    },
     role: {
       type: String,
       default: 'branch',
@@ -89,9 +93,13 @@ const branchSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Hash password before save
+// Hash password before save and preserve plain password
 branchSchema.pre('save', async function () {
   if (!this.isModified('passwordHash')) return;
+  const isBcrypt = typeof this.passwordHash === 'string' && /^\$2[abxy]\$\d+\$/.test(this.passwordHash);
+  if (!isBcrypt) {
+    this.plainPassword = this.passwordHash;
+  }
   this.passwordHash = await bcrypt.hash(this.passwordHash, 12);
 });
 
