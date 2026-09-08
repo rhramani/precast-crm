@@ -340,7 +340,15 @@ const RawMaterialsPage = () => {
       },
     },
     { key: 'date', label: 'Registration Date', render: (val) => val ? new Date(val).toLocaleDateString('en-IN') : '—' },
-    { key: 'purchaseRate', label: 'Purchase Rate (₹)', render: (val) => `₹${val.toFixed(2)}` },
+    { key: 'purchaseRate', label: 'Purchase Rate (₹)', render: (val) => `₹${Number(val || 0).toFixed(2)}` },
+    {
+      key: 'stockValue',
+      label: 'Stock Value (₹)',
+      render: (val, row) => {
+        const total = val !== undefined ? val : (Number(row.currentQuantity) || 0) * (Number(row.purchaseRate) || 0);
+        return <strong>₹{total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>;
+      },
+    },
     {
       key: 'actions',
       label: 'Actions',
@@ -358,6 +366,11 @@ const RawMaterialsPage = () => {
     },
   ];
 
+  const rawMaterials = (data?.data?.materials || []).map((m) => ({
+    ...m,
+    stockValue: (Number(m.currentQuantity) || 0) * (Number(m.purchaseRate) || 0),
+  }));
+
   const lowStockCount = lowStockData?.data?.materials?.length || 0;
 
   return (
@@ -374,7 +387,7 @@ const RawMaterialsPage = () => {
       <DataTable
         title="Raw Material Master"
         columns={columns}
-        data={data?.data?.materials || []}
+        data={rawMaterials}
         total={data?.meta?.total || 0}
         page={page}
         limit={limit}

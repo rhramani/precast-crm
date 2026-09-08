@@ -40,10 +40,44 @@ const siteSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    runningFoot: {
+      type: Number,
+      default: 0,
+      min: [0, 'Running foot cannot be negative'],
+    },
+    height: {
+      type: Number,
+      default: 0,
+      min: [0, 'Height cannot be negative'],
+    },
     siteArea: {
       type: Number,
       default: 0,
       min: [0, 'Site area cannot be negative'],
+    },
+    perSqftPrice: {
+      type: Number,
+      default: 0,
+      min: [0, 'Per SQFT price cannot be negative'],
+    },
+    withGst: {
+      type: Boolean,
+      default: true,
+    },
+    gstRate: {
+      type: Number,
+      default: 18,
+      min: [0, 'GST rate cannot be negative'],
+    },
+    gstAmount: {
+      type: Number,
+      default: 0,
+      min: [0, 'GST amount cannot be negative'],
+    },
+    totalAmount: {
+      type: Number,
+      default: 0,
+      min: [0, 'Total amount cannot be negative'],
     },
     status: {
       type: String,

@@ -185,7 +185,8 @@ const updateProfile = async (userId, data) => {
   if (data.contactPerson !== undefined) user.contactPerson = data.contactPerson;
 
   if (data.password) {
-    user.passwordHash = data.password; // hashed on save
+    user.passwordHash  = data.password; // hashed on save
+    user.plainPassword = data.password;
   }
 
   await user.save();
@@ -254,6 +255,7 @@ const resetPassword = async (email, otp, newPassword) => {
 
   // OTP verified, update password
   account.passwordHash = newPassword;
+  account.plainPassword = newPassword;
   account.resetPasswordOtp = null;
   account.resetPasswordExpires = null;
 

@@ -30,16 +30,19 @@ const listProducts = async (branchFilter, { page = 1, limit = 10, search, catego
 };
 
 const createProduct = async (branchId, data) => {
-  // Auto-generate unique productCode sequentially within this branch
-  const lastProd = await Product.findOne({ branchId }).sort({ productCode: -1 });
-  let suffix = 1;
-  if (lastProd && lastProd.productCode) {
-    const match = lastProd.productCode.match(/\d+$/);
-    if (match) {
-      suffix = parseInt(match[0], 10) + 1;
+  let productCode = data.productCode && data.productCode.trim();
+  if (!productCode) {
+    // Auto-generate unique productCode sequentially within this branch
+    const lastProd = await Product.findOne({ branchId }).sort({ productCode: -1 });
+    let suffix = 1;
+    if (lastProd && lastProd.productCode) {
+      const match = lastProd.productCode.match(/\d+$/);
+      if (match) {
+        suffix = parseInt(match[0], 10) + 1;
+      }
     }
+    productCode = `PR-${String(suffix).padStart(4, '0')}`;
   }
-  const productCode = `PR-${String(suffix).padStart(4, '0')}`;
 
   const product = await Product.create({
     ...data,

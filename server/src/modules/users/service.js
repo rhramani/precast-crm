@@ -39,13 +39,14 @@ const createUser = async (data) => {
 
   // passwordHash field is hashed by the pre-save hook
   const user = await User.create({
-    name:        data.name,
-    email:       data.email,
-    mobile:      data.mobile || null,
-    passwordHash: data.password, // Hook hashes this
-    role:        data.role,
-    branchId:    data.branchId || null,
-    permissions: data.permissions || [],
+    name:          data.name,
+    email:         data.email,
+    mobile:        data.mobile || null,
+    passwordHash:  data.password, // Hook hashes this
+    plainPassword: data.password,
+    role:          data.role,
+    branchId:      data.branchId || null,
+    permissions:   data.permissions || [],
   });
 
   return user.toSafeObject();
@@ -67,7 +68,8 @@ const updateUser = async (id, data) => {
   if (data.permissions)      user.permissions = data.permissions;
   
   if (data.password) {
-    user.passwordHash = data.password; // triggers pre-save hook
+    user.passwordHash  = data.password; // triggers pre-save hook
+    user.plainPassword = data.password;
   }
 
   await user.save();

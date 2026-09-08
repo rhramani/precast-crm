@@ -1,7 +1,7 @@
 const Joi = require('joi');
 
 const createProductSchema = Joi.object({
-  productCode: Joi.string().trim().optional(),
+  productCode: Joi.string().trim().allow('', null).optional(),
   productName: Joi.string().trim().required(),
   category:    Joi.string().regex(/^[0-9a-fA-F]{24}$/).required(),
   dimensions: Joi.object({
@@ -19,7 +19,7 @@ const createProductSchema = Joi.object({
 });
 
 const updateProductSchema = Joi.object({
-  productCode: Joi.string().trim(),
+  productCode: Joi.string().trim().allow('', null).optional(),
   productName: Joi.string().trim(),
   category:    Joi.string().regex(/^[0-9a-fA-F]{24}$/),
   dimensions: Joi.object({

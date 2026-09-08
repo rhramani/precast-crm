@@ -21,6 +21,8 @@ const SiteRequirementCalculatorPage = () => {
   const { id: siteId } = useParams();
   const navigate = useNavigate();
 
+  const [runningFoot, setRunningFoot] = useState('');
+  const [height, setHeight] = useState('');
   const [siteArea, setSiteArea] = useState('');
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -30,18 +32,30 @@ const SiteRequirementCalculatorPage = () => {
   const [calculateRequirements, { isLoading }] = useCalculateSiteRequirementsMutation();
 
   useEffect(() => {
-    if (site && site.siteArea && !result && !errorMsg) {
-      setSiteArea(site.siteArea);
-      calculateRequirements({ id: siteId, siteArea: site.siteArea })
-        .unwrap()
-        .then((res) => {
-          setResult({ ...res.data, lengthInMeters: res.data.calculated?.lengthInMeters });
-        })
-        .catch((err) => {
-          setErrorMsg(err?.data?.message || 'Calculation operation failed.');
-        });
+    if (site && !result && !errorMsg) {
+      if (site.runningFoot) setRunningFoot(site.runningFoot);
+      if (site.height) setHeight(site.height);
+      if (site.siteArea) {
+        setSiteArea(site.siteArea);
+        calculateRequirements({ id: siteId, siteArea: site.siteArea })
+          .unwrap()
+          .then((res) => {
+            setResult({ ...res.data, lengthInMeters: res.data.calculated?.lengthInMeters });
+          })
+          .catch((err) => {
+            setErrorMsg(err?.data?.message || 'Calculation operation failed.');
+          });
+      }
     }
   }, [site, siteId, calculateRequirements]);
+
+  const handleDimensionUpdate = (rfVal, htVal) => {
+    const rf = rfVal !== undefined ? rfVal : runningFoot;
+    const ht = htVal !== undefined ? htVal : height;
+    if (Number(rf) > 0 && Number(ht) > 0) {
+      setSiteArea(Math.round(Number(rf) * Number(ht) * 100) / 100);
+    }
+  };
   const { data: fgInvRes } = useGetFinishedGoodsInventoryQuery();
   const fgItems = fgInvRes?.data?.items || [];
 
@@ -157,7 +171,43 @@ const SiteRequirementCalculatorPage = () => {
       <div className="glass-card--no-hover">
         {/* Form */}
         <form onSubmit={handleCalculate} style={{ display: 'flex', gap: '16px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, maxWidth: '400px' }}>
+          <div style={{ minWidth: '150px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '8px' }}>
+              Running Foot (RFT)
+            </label>
+            <input
+              type="number"
+              className="input-field-redesign"
+              value={runningFoot}
+              onChange={(e) => {
+                setRunningFoot(e.target.value);
+                handleDimensionUpdate(e.target.value, undefined);
+              }}
+              placeholder="e.g. 500"
+              disabled={isLoading}
+              min="0"
+              step="any"
+            />
+          </div>
+          <div style={{ minWidth: '130px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '8px' }}>
+              Height (Feet)
+            </label>
+            <input
+              type="number"
+              className="input-field-redesign"
+              value={height}
+              onChange={(e) => {
+                setHeight(e.target.value);
+                handleDimensionUpdate(undefined, e.target.value);
+              }}
+              placeholder="e.g. 6 or 8"
+              disabled={isLoading}
+              min="0"
+              step="any"
+            />
+          </div>
+          <div style={{ flex: 1, minWidth: '180px' }}>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '8px' }}>
               Site Area (Square Feet)
               <span style={{ color: '#ef4444', marginLeft: 3 }}>*</span>
@@ -167,8 +217,10 @@ const SiteRequirementCalculatorPage = () => {
               className="input-field-redesign"
               value={siteArea}
               onChange={(e) => setSiteArea(e.target.value)}
-              placeholder="e.g. 2500"
+              placeholder="e.g. 3000"
               disabled={isLoading}
+              min="0"
+              step="any"
             />
           </div>
           <button
@@ -187,6 +239,18 @@ const SiteRequirementCalculatorPage = () => {
             )}
           </button>
         </form>
+
+        {site && (site.perSqftPrice > 0 || site.runningFoot > 0) && (
+          <div style={{ marginTop: '14px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', fontSize: '12px', color: '#64748b', background: '#f8fafc', padding: '8px 12px', borderRadius: '8px', border: '1px solid #f1f5f9' }}>
+            {site.runningFoot > 0 && <span>Site Specs: <strong>{site.runningFoot} RFT × {site.height || 0} FT</strong></span>}
+            {site.perSqftPrice > 0 && (
+              <span>· Quoted Rate: <strong>₹{site.perSqftPrice}/SQFT</strong> ({site.withGst !== false ? `With GST ${site.gstRate || 18}%` : 'Without GST'})</span>
+            )}
+            {(site.totalAmount > 0 || (site.siteArea > 0 && site.perSqftPrice > 0)) && (
+              <span>· Quoted Valuation: <strong style={{ color: '#16a34a' }}>₹{(site.totalAmount || Math.round(site.siteArea * site.perSqftPrice * (site.withGst !== false ? 1.18 : 1))).toLocaleString('en-IN')}</strong></span>
+            )}
+          </div>
+        )}
 
         {errorMsg && (
           <div style={{

@@ -96,6 +96,7 @@ const createBranch = async (data) => {
     branchName:    data.branchName,
     email:         data.email,
     passwordHash:  data.password, // hashed by pre-save hook
+    plainPassword: data.password,
     branchCode:    branchCode,
     address:       data.address,
     contactPerson: data.contactPerson,
@@ -147,7 +148,8 @@ const updateBranch = async (id, data) => {
   if (data.gstNumber !== undefined) u.gstNumber = data.gstNumber;
   
   if (data.password) {
-    u.passwordHash = data.password; // hashed on save
+    u.passwordHash  = data.password; // hashed on save
+    u.plainPassword = data.password;
   }
 
   await u.save();
