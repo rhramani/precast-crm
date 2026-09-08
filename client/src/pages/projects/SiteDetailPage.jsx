@@ -172,6 +172,11 @@ const SiteDetailPage = () => {
               {site.siteArea} SQFT
             </span>
           )}
+          {(site.totalAmount > 0 || (site.siteArea > 0 && site.perSqftPrice > 0)) && (
+            <span className="redesign-header__area-pill" style={{ background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', fontWeight: 700 }}>
+              ₹{(site.totalAmount || Math.round(site.siteArea * site.perSqftPrice * (site.withGst !== false ? 1.18 : 1))).toLocaleString('en-IN')}
+            </span>
+          )}
         </div>
       </div>
 
@@ -240,7 +245,22 @@ const SiteDetailPage = () => {
           <InfoRow label="Site Address" value={site.siteAddress} />
           <InfoRow label="Site Engineer" value={site.siteEngineer} />
           <InfoRow label="Contact Number" value={site.contactNumber} />
+          <InfoRow label="Running Foot (RFT)" value={site.runningFoot ? `${site.runningFoot} RFT` : '—'} />
+          <InfoRow label="Height (FT)" value={site.height ? `${site.height} FT` : '—'} />
           <InfoRow label="Wall Area (SQFT)" value={site.siteArea ? `${site.siteArea} SQFT` : '—'} />
+          <InfoRow label="Per SQFT Price" value={site.perSqftPrice ? `₹${site.perSqftPrice} / SQFT` : '—'} />
+          <InfoRow label="GST Specification" value={site.withGst !== false ? `With GST (${site.gstRate || 18}%)` : 'Without GST'} />
+          {site.withGst !== false && site.perSqftPrice > 0 && site.siteArea > 0 && (
+            <InfoRow label="GST Amount" value={`₹${(site.gstAmount || Math.round(site.siteArea * site.perSqftPrice * 0.18)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`} />
+          )}
+          <InfoRow
+            label="Total Site Value"
+            value={
+              (site.totalAmount || (site.siteArea > 0 && site.perSqftPrice > 0))
+                ? `₹${(site.totalAmount || Math.round(site.siteArea * site.perSqftPrice * (site.withGst !== false ? 1.18 : 1))).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                : '—'
+            }
+          />
           <InfoRow label="Start Date" value={startDate ? startDate.toLocaleDateString() : '—'} />
           <InfoRow label="End Date" value={endDate ? endDate.toLocaleDateString() : '—'} />
           <InfoRow label="Status" value={site.status?.replace('_', ' ').toUpperCase()} />

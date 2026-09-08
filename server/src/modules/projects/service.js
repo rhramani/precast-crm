@@ -32,18 +32,51 @@ const listProjects = async ({ page = 1, limit = 10, search, status }) => {
   return { projects, meta: buildMeta(Number(page), Number(limit), total) };
 };
 
+const computeProjectDimensionsAndFinancials = (data, existing = {}) => {
+  const runningFoot = data.runningFoot !== undefined ? Number(data.runningFoot) : (existing.runningFoot || 0);
+  const height = data.height !== undefined ? Number(data.height) : (existing.height || 0);
+
+  let projectArea = data.projectArea !== undefined ? Number(data.projectArea) : (existing.projectArea || 0);
+  if (runningFoot > 0 && height > 0 && (data.projectArea === undefined || Number(data.projectArea) === 0 || data.runningFoot !== undefined || data.height !== undefined)) {
+    projectArea = Math.round((runningFoot * height) * 100) / 100;
+  }
+
+  const perSqftPrice = data.perSqftPrice !== undefined ? Number(data.perSqftPrice) : (existing.perSqftPrice || 0);
+  const withGst = data.withGst !== undefined ? Boolean(data.withGst) : (existing.withGst !== undefined ? existing.withGst : true);
+  const gstRate = data.gstRate !== undefined ? Number(data.gstRate) : (existing.gstRate || 18);
+
+  const baseAmount = Math.round((projectArea * perSqftPrice) * 100) / 100;
+  const gstAmount = withGst ? Math.round((baseAmount * (gstRate / 100)) * 100) / 100 : 0;
+  const totalAmount = Math.round((baseAmount + gstAmount) * 100) / 100;
+
+  return {
+    ...data,
+    runningFoot,
+    height,
+    projectArea,
+    perSqftPrice,
+    withGst,
+    gstRate,
+    gstAmount,
+    totalAmount,
+  };
+};
+
 const createProject = async (data) => {
-  const project = await Project.create(data);
+  const computedData = computeProjectDimensionsAndFinancials(data);
+  const project = await Project.create(computedData);
   return project;
 };
 
 const updateProject = async (id, data) => {
-  const project = await Project.findByIdAndUpdate(id, data, { new: true, runValidators: true });
-  if (!project) {
+  const existing = await Project.findById(id);
+  if (!existing) {
     const err = new Error('Project not found');
     err.statusCode = 404;
     throw err;
   }
+  const computedData = computeProjectDimensionsAndFinancials(data, existing);
+  const project = await Project.findByIdAndUpdate(id, computedData, { new: true, runValidators: true });
   return project;
 };
 

@@ -78,7 +78,12 @@ const ProjectSitesPage = () => {
     contactNumber: '',
     startDate: '',
     endDate: '',
+    runningFoot: 0,
+    height: 0,
     siteArea: 0,
+    perSqftPrice: 0,
+    withGst: true,
+    gstRate: 18,
     branchId: '',
     wallTemplateId: '',
     transportRatePerTrip: 0,
@@ -95,6 +100,17 @@ const ProjectSitesPage = () => {
   const [validationErrors, setValidationErrors] = useState({});
   const [siteContactCountry, setSiteContactCountry] = useState('IN');
 
+  const handleDimensionChange = (field, val) => {
+    const num = val === '' ? '' : Number(val);
+    const updated = { ...form, [field]: num };
+    const rf = field === 'runningFoot' ? Number(num || 0) : Number(form.runningFoot || 0);
+    const ht = field === 'height' ? Number(num || 0) : Number(form.height || 0);
+    if (rf > 0 && ht > 0) {
+      updated.siteArea = Math.round(rf * ht * 100) / 100;
+    }
+    setForm(updated);
+  };
+
   const handleOpenAdd = () => {
     setSelectedSite(null);
     setForm({
@@ -104,7 +120,12 @@ const ProjectSitesPage = () => {
       contactNumber: '',
       startDate: '',
       endDate: '',
+      runningFoot: 0,
+      height: project?.height || 0,
       siteArea: 0,
+      perSqftPrice: project?.perSqftPrice || 0,
+      withGst: project?.withGst !== undefined ? project.withGst : true,
+      gstRate: 18,
       branchId: userRole === 'super_admin' ? '' : userBranchId || '',
       wallTemplateId: '',
       transportRatePerTrip: 0,
@@ -131,7 +152,12 @@ const ProjectSitesPage = () => {
       contactNumber: site.contactNumber || '',
       startDate: site.startDate ? site.startDate.split('T')[0] : '',
       endDate: site.endDate ? site.endDate.split('T')[0] : '',
+      runningFoot: site.runningFoot || 0,
+      height: site.height || 0,
       siteArea: site.siteArea || 0,
+      perSqftPrice: site.perSqftPrice || 0,
+      withGst: site.withGst !== undefined ? site.withGst : true,
+      gstRate: site.gstRate || 18,
       branchId: site.branchId?._id || site.branchId || '',
       wallTemplateId: site.wallTemplateId?._id || site.wallTemplateId || '',
       transportRatePerTrip: site.transportRatePerTrip ?? 0,
@@ -185,7 +211,12 @@ const ProjectSitesPage = () => {
         contactNumber: form.contactNumber || undefined,
         startDate: form.startDate || undefined,
         endDate: form.endDate || undefined,
+        runningFoot: Number(form.runningFoot || 0),
+        height: Number(form.height || 0),
         siteArea: Number(form.siteArea || 0),
+        perSqftPrice: Number(form.perSqftPrice || 0),
+        withGst: Boolean(form.withGst),
+        gstRate: Number(form.gstRate || 18),
         branchId: form.branchId || undefined,
         wallTemplateId: form.wallTemplateId || undefined,
         transportRatePerTrip: Number(form.transportRatePerTrip ?? 3500),
@@ -214,9 +245,46 @@ const ProjectSitesPage = () => {
     { key: 'siteName', label: 'Site Name' },
     { key: 'siteAddress', label: 'Location' },
     { key: 'wallTemplateId', label: 'Wall Template', render: (val) => val?.name || '—' },
-    { key: 'siteEngineer', label: 'Engineer' },
-    { key: 'contactNumber', label: 'Contact' },
-    { key: 'siteArea', label: 'Wall Area (SQFT)', render: (val) => `${val} SQFT` },
+    {
+      key: 'dimensions',
+      label: 'Dimensions',
+      render: (_, row) => (
+        <span>
+          {row.runningFoot > 0 && row.height > 0 ? (
+            <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              {row.runningFoot} RFT × {row.height} FT
+            </span>
+          ) : (
+            <span style={{ color: 'var(--color-text-secondary)' }}>—</span>
+          )}
+        </span>
+      ),
+    },
+    { key: 'siteArea', label: 'Wall Area', render: (val) => `${val || 0} SQFT` },
+    {
+      key: 'perSqftPrice',
+      label: 'Rate / SQFT',
+      render: (val, row) => (
+        <div>
+          <span style={{ fontWeight: 600 }}>₹{val || 0}</span>
+          <span style={{ fontSize: '10px', display: 'block', color: row.withGst !== false ? 'var(--color-primary)' : 'var(--color-text-secondary)' }}>
+            {row.withGst !== false ? 'With GST (18%)' : 'Without GST'}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'totalAmount',
+      label: 'Total Value',
+      render: (val, row) => {
+        const total = val || (row.siteArea * (row.perSqftPrice || 0) * (row.withGst !== false ? 1.18 : 1));
+        return (
+          <strong style={{ color: '#0f172a', fontSize: '13px' }}>
+            ₹{Math.round(total || 0).toLocaleString('en-IN')}
+          </strong>
+        );
+      },
+    },
     { key: 'status', label: 'Status', render: (val) => <StatusBadge status={val} /> },
     {
       key: 'dates',
@@ -247,6 +315,11 @@ const ProjectSitesPage = () => {
     },
   ];
 
+  const calculatedArea = Number(form.siteArea || 0);
+  const baseAmount = Math.round((calculatedArea * Number(form.perSqftPrice || 0)) * 100) / 100;
+  const gstAmount = form.withGst ? Math.round((baseAmount * (Number(form.gstRate || 18) / 100)) * 100) / 100 : 0;
+  const totalAmount = Math.round((baseAmount + gstAmount) * 100) / 100;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {/* Header */}
@@ -263,9 +336,30 @@ const ProjectSitesPage = () => {
             Project Sites List
           </h1>
           {project && (
-            <p style={{ color: 'var(--color-text-secondary)', margin: 0, fontSize: 'var(--text-sm)' }}>
-              Project: <strong>{project.projectName}</strong> | Client: <strong>{project.customerId?.customerName}</strong>
-            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+              <p style={{ color: 'var(--color-text-secondary)', margin: 0, fontSize: 'var(--text-sm)' }}>
+                Project: <strong>{project.projectName}</strong> | Client: <strong>{project.customerId?.customerName}</strong>
+              </p>
+              {(project.runningFoot > 0 || project.perSqftPrice > 0 || project.totalAmount > 0) && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  {project.runningFoot > 0 && (
+                    <span className="badge badge--info" style={{ fontSize: '11px', padding: '3px 8px' }}>
+                      📐 {project.runningFoot} RFT × {project.height || 0} FT ({project.projectArea || 0} SQFT)
+                    </span>
+                  )}
+                  {project.perSqftPrice > 0 && (
+                    <span className="badge badge--neutral" style={{ fontSize: '11px', padding: '3px 8px' }}>
+                      ₹{project.perSqftPrice}/SQFT ({project.withGst !== false ? 'With GST' : 'Without GST'})
+                    </span>
+                  )}
+                  {project.totalAmount > 0 && (
+                    <span className="badge badge--success" style={{ fontSize: '11px', padding: '3px 8px', fontWeight: 600 }}>
+                      Project Value: ₹{project.totalAmount.toLocaleString('en-IN')}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -359,33 +453,166 @@ const ProjectSitesPage = () => {
 
         <div className="form-row">
           <div className="field-group">
+            <label className="field-label">Running Foot (RFT)</label>
+            <input
+              type="number"
+              className="field-input"
+              value={form.runningFoot || ''}
+              onChange={(e) => handleDimensionChange('runningFoot', e.target.value)}
+              placeholder="e.g. 500"
+              min="0"
+              step="any"
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label">Height (Feet)</label>
+            <input
+              type="number"
+              className="field-input"
+              value={form.height || ''}
+              onChange={(e) => handleDimensionChange('height', e.target.value)}
+              placeholder="e.g. 6 or 8"
+              min="0"
+              step="any"
+            />
+          </div>
+        </div>
+
+        <div className="form-row">
+          <div className="field-group">
             <label className="field-label">Wall Area (SQFT)</label>
             <input
               type="number"
               className="field-input"
-              value={form.siteArea}
+              value={form.siteArea || ''}
               onChange={(e) => setForm({ ...form, siteArea: Number(e.target.value) })}
+              placeholder="Auto-computed: RFT × Height"
+              min="0"
+              step="any"
             />
           </div>
-
-          {userRole === 'super_admin' && (
-            <div className="field-group">
-              <label className="field-label field-label--required">Branch Assignment</label>
-              <select
-                className="field-select"
-                value={form.branchId}
-                onChange={(e) => setForm({ ...form, branchId: e.target.value })}
-                disabled={!!selectedSite}
-              >
-                <option value="">Select Branch...</option>
-                {branches.map((b) => (
-                  <option key={b._id} value={b._id}>{b.branchName}</option>
-                ))}
-              </select>
-              {validationErrors.branchId && <span className="field-error">{validationErrors.branchId}</span>}
-            </div>
-          )}
+          <div className="field-group">
+            <label className="field-label">Per SQFT Price (₹)</label>
+            <input
+              type="number"
+              className="field-input"
+              value={form.perSqftPrice || ''}
+              onChange={(e) => setForm({ ...form, perSqftPrice: Number(e.target.value) })}
+              placeholder="e.g. 95"
+              min="0"
+              step="any"
+            />
+          </div>
         </div>
+
+        <div className="field-group">
+          <label className="field-label">Tax Specification</label>
+          <div style={{
+            display: 'inline-flex',
+            background: 'var(--color-background-subtle, #f1f5f9)',
+            padding: '4px',
+            borderRadius: '10px',
+            gap: '4px',
+            border: '1px solid #e2e8f0',
+            width: '100%'
+          }}>
+            <button
+              type="button"
+              onClick={() => setForm({ ...form, withGst: true })}
+              style={{
+                flex: 1,
+                padding: '8px 12px',
+                borderRadius: '8px',
+                fontSize: '13px',
+                fontWeight: 600,
+                border: 'none',
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                background: form.withGst ? 'var(--color-primary, #2563eb)' : 'transparent',
+                color: form.withGst ? '#ffffff' : 'var(--color-text-secondary, #64748b)',
+                boxShadow: form.withGst ? '0 2px 6px rgba(37,99,235,0.25)' : 'none',
+              }}
+            >
+              With GST (18%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setForm({ ...form, withGst: false })}
+              style={{
+                flex: 1,
+                padding: '8px 12px',
+                borderRadius: '8px',
+                fontSize: '13px',
+                fontWeight: 600,
+                border: 'none',
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                background: !form.withGst ? 'var(--color-primary, #2563eb)' : 'transparent',
+                color: !form.withGst ? '#ffffff' : 'var(--color-text-secondary, #64748b)',
+                boxShadow: !form.withGst ? '0 2px 6px rgba(37,99,235,0.25)' : 'none',
+              }}
+            >
+              Without GST
+            </button>
+          </div>
+        </div>
+
+        {/* Live Calculation Preview Card */}
+        <div style={{
+          background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+          border: '1px solid #dbeafe',
+          borderRadius: '12px',
+          padding: '14px 16px',
+          marginBottom: '16px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: '#1e40af', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Calculated Site Pricing
+            </span>
+            <span style={{ fontSize: '11px', color: '#64748b' }}>
+              {calculatedArea.toLocaleString('en-IN')} SQFT @ ₹{form.perSqftPrice || 0}/sqft
+            </span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', fontSize: '12px' }}>
+            <div>
+              <span style={{ color: '#64748b' }}>Base Amount: </span>
+              <strong style={{ color: '#1e293b' }}>₹{baseAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+            </div>
+            <div>
+              <span style={{ color: '#64748b' }}>GST ({form.withGst ? '18%' : '0%'}): </span>
+              <strong style={{ color: form.withGst ? '#2563eb' : '#94a3b8' }}>
+                {form.withGst ? `₹${gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '₹0.00'}
+              </strong>
+            </div>
+          </div>
+          <div style={{ borderTop: '1px dashed #cbd5e1', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>Total Estimated Value:</span>
+            <span style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
+              ₹{totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+        </div>
+
+        {userRole === 'super_admin' && (
+          <div className="field-group">
+            <label className="field-label field-label--required">Branch Assignment</label>
+            <select
+              className="field-select"
+              value={form.branchId}
+              onChange={(e) => setForm({ ...form, branchId: e.target.value })}
+              disabled={!!selectedSite}
+            >
+              <option value="">Select Branch...</option>
+              {branches.map((b) => (
+                <option key={b._id} value={b._id}>{b.branchName}</option>
+              ))}
+            </select>
+            {validationErrors.branchId && <span className="field-error">{validationErrors.branchId}</span>}
+          </div>
+        )}
 
         <div className="field-group">
           <label className="field-label">Wall Template Category</label>

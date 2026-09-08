@@ -22,13 +22,14 @@ const seed = async () => {
   }
 
   const admin = await User.create({
-    name:         'Super Admin',
-    email:        'admin@girprecast.com',
-    passwordHash: 'Admin@123', // Pre-save hook hashes this
-    role:         'super_admin',
-    branchId:     null,
-    permissions:  [],
-    status:       'active',
+    name:          'Super Admin',
+    email:         'admin@girprecast.com',
+    passwordHash:  'Admin@123', // Pre-save hook hashes this
+    plainPassword: 'Admin@123',
+    role:          'super_admin',
+    branchId:      null,
+    permissions:   [],
+    status:        'active',
   });
 
   console.log('🎉 Super Admin created!');
